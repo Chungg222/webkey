@@ -1,6 +1,7 @@
 /**
  * WebKey - Frontend
  * Handles key creation, listing, editing, extension, verification.
+ * Includes 3D tilt, reveal-on-scroll, animated counters and button ripples.
  */
 (function () {
   'use strict';
@@ -24,6 +25,8 @@
   const statActive = document.getElementById('statActive');
   const statPlus = document.getElementById('statPlus');
   const statPro = document.getElementById('statPro');
+  const statEls = [statTotal, statActive, statPlus, statPro];
+  const statPrev = [0, 0, 0, 0];
 
   const createForm = document.getElementById('createForm');
   const durationSelect = document.getElementById('durationSelect');
@@ -56,6 +59,8 @@
   const modalClose = document.getElementById('modalClose');
 
   const toastWrap = document.getElementById('toastWrap');
+
+  const reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   // ---------- Utilities ----------
   function escapeHtml(str) {
@@ -136,7 +141,7 @@
     toastWrap.appendChild(el);
     setTimeout(function () {
       el.remove();
-    }, 3000);
+    }, 3300);
   }
 
   function getHeaders(extra) {
@@ -149,9 +154,9 @@
     const opts = Object.assign({}, options || {});
     opts.headers = Object.assign(getHeaders(), options && options.headers ? options.headers : {});
     const res = await fetch(path, opts);
-    const data = await res.json().catch(function () { return { ok: false, error: 'Phan hoi khong hop le' }; });
+    const data = await res.json().catch(function () { return { ok: false, error: 'Phản hồi không hợp lệ' }; });
     if (!res.ok) {
-      const err = new Error(data.error || 'Co loi xay ra');
+      const err = new Error(data.error || 'Có lỗi xảy ra');
       err.data = data;
       err.status = res.status;
       throw err;
@@ -159,6 +164,107 @@
     return data;
   }
 
+  // ---------- Motion ----------
+  function setupReveal() {
+    const targets = Array.from(document.querySelectorAll('[data-reveal]'));
+    if (reduceMotion || !('IntersectionObserver' in window)) {
+      targets.forEach(function (el) { el.classList.add('in-view'); });
+      return;
+    }
+    const observer = new IntersectionObserver(function (entries) {
+      entries.forEach(function (entry) {
+        if (!entry.isIntersecting) return;
+        const el = entry.target;
+        el.style.animationDelay = (Number(el.dataset.revealIndex) % 8) * 70 + 'ms';
+        el.classList.add('in-view');
+        observer.unobserve(el);
+      });
+    }, { threshold: 0.08, rootMargin: '0px 0px -40px 0px' });
+    targets.forEach(function (el, i) {
+      el.dataset.revealIndex = String(i);
+      observer.observe(el);
+    });
+  }
+
+  function setupTilt() {
+    if (reduceMotion) return;
+    const finePointer = !window.matchMedia || window.matchMedia('(hover: hover) and (pointer: fine)').matches;
+    if (!finePointer) return;
+
+    document.querySelectorAll('[data-tilt]').forEach(function (el) {
+      const soft = el.getAttribute('data-tilt') === 'soft';
+      const max = soft ? 4 : 10;
+      let raf = 0;
+      let leaving = false;
+
+      function apply(x, y) {
+        cancelAnimationFrame(raf);
+        raf = requestAnimationFrame(function () {
+          el.style.setProperty('--ry', (x * max).toFixed(2) + 'deg');
+          el.style.setProperty('--rx', (-y * max).toFixed(2) + 'deg');
+          el.style.setProperty('--mx', ((x + 0.5) * 100).toFixed(1) + '%');
+          el.style.setProperty('--my', ((y + 0.5) * 100).toFixed(1) + '%');
+        });
+      }
+
+      el.addEventListener('pointermove', function (e) {
+        if (leaving) leaving = false;
+        const r = el.getBoundingClientRect();
+        const x = Math.max(-0.5, Math.min(0.5, (e.clientX - r.left) / r.width - 0.5));
+        const y = Math.max(-0.5, Math.min(0.5, (e.clientY - r.top) / r.height - 0.5));
+        apply(x, y);
+      });
+
+      el.addEventListener('pointerleave', function () {
+        leaving = true;
+        cancelAnimationFrame(raf);
+        el.style.setProperty('--rx', '0deg');
+        el.style.setProperty('--ry', '0deg');
+        el.style.setProperty('--mx', '50%');
+        el.style.setProperty('--my', '0%');
+      });
+    });
+  }
+
+  function setupRipples() {
+    if (reduceMotion) return;
+    document.addEventListener('pointerdown', function (e) {
+      const btn = e.target.closest('.btn');
+      if (!btn || btn.disabled) return;
+      const r = btn.getBoundingClientRect();
+      const span = document.createElement('span');
+      span.className = 'ripple';
+      span.style.left = (e.clientX - r.left) + 'px';
+      span.style.top = (e.clientY - r.top) + 'px';
+      btn.appendChild(span);
+      setTimeout(function () { span.remove(); }, 650);
+    });
+  }
+
+  function animateStat(el, index, value) {
+    const target = Number(value) || 0;
+    if (statPrev[index] === target && el.dataset.ready === '1') return;
+    const from = el.dataset.ready === '1' ? statPrev[index] : 0;
+    statPrev[index] = target;
+    el.dataset.ready = '1';
+
+    if (reduceMotion) {
+      el.textContent = String(target);
+      return;
+    }
+
+    const start = performance.now();
+    const duration = 750;
+    function tick(now) {
+      const t = Math.min(1, (now - start) / duration);
+      const eased = 1 - Math.pow(1 - t, 3);
+      el.textContent = String(Math.round(from + (target - from) * eased));
+      if (t < 1) requestAnimationFrame(tick);
+    }
+    requestAnimationFrame(tick);
+  }
+
+  // ---------- Config / admin ----------
   async function loadConfig() {
     try {
       const data = await api('/api/config', { method: 'GET', headers: {} });
@@ -173,14 +279,14 @@
     if (!adminKeyBtn) return;
     const has = !!adminKey;
     adminKeyBtn.classList.toggle('active', has);
-    adminKeyBtnText.textContent = has ? 'Da dat khoa' : 'Khoa admin';
+    adminKeyBtnText.textContent = has ? 'Đã đặt khóa' : 'Khóa admin';
     adminKeyBtn.title = adminRequired
-      ? (has ? 'Server yeu cau ADMIN_KEY (da luu tren trinh duyet nay). Bam de doi/xoa.' : 'Server yeu cau ADMIN_KEY. Bam de nhap.')
-      : (has ? 'Da luu khoa admin tren trinh duyet nay. Bam de doi/xoa.' : 'Dat khoa admin (chi can khi server bat ADMIN_KEY).');
+      ? (has ? 'Server yêu cầu ADMIN_KEY (đã lưu trên trình duyệt này). Bấm để đổi/xóa.' : 'Server yêu cầu ADMIN_KEY. Bấm để nhập.')
+      : (has ? 'Đã lưu khóa admin trên trình duyệt này. Bấm để đổi/xóa.' : 'Đặt khóa admin (chỉ cần khi server bật ADMIN_KEY).');
   }
 
   function promptAdminKey() {
-    const v = window.prompt('Nhap ADMIN_KEY (de trong de xoa khoa da luu):', adminKey || '');
+    const v = window.prompt('Nhập ADMIN_KEY (để trống để xóa khóa đã lưu):', adminKey || '');
     if (v === null) return;
     adminKey = String(v).trim();
     if (adminKey) localStorage.setItem('webkey_admin_key', adminKey);
@@ -205,20 +311,20 @@
     try {
       const data = await api('/api/stats', { method: 'GET', headers: {} });
       const s = data.stats || {};
-      statTotal.textContent = s.total ?? 0;
-      statActive.textContent = s.active ?? 0;
-      statPlus.textContent = s.plus ?? 0;
-      statPro.textContent = s.pro ?? 0;
-      serverStatusEl.textContent = 'Dang hoat dong';
+      animateStat(statTotal, 0, s.total ?? 0);
+      animateStat(statActive, 1, s.active ?? 0);
+      animateStat(statPlus, 2, s.plus ?? 0);
+      animateStat(statPro, 3, s.pro ?? 0);
+      serverStatusEl.textContent = 'Đang hoạt động';
       liveDot.classList.add('online');
       liveDot.classList.remove('offline');
     } catch (e) {
       if (e && e.status === 401) {
-        serverStatusEl.textContent = 'Can ADMIN_KEY';
+        serverStatusEl.textContent = 'Cần ADMIN_KEY';
         liveDot.classList.add('offline');
         liveDot.classList.remove('online');
       } else {
-        serverStatusEl.textContent = 'Mat ket noi';
+        serverStatusEl.textContent = 'Mất kết nối';
         liveDot.classList.add('offline');
         liveDot.classList.remove('online');
       }
@@ -235,13 +341,13 @@
       if (e && e.status === 401) {
         allKeys = [];
         renderKeys();
-        serverStatusEl.textContent = 'Can ADMIN_KEY';
+        serverStatusEl.textContent = 'Cần ADMIN_KEY';
         liveDot.classList.add('offline');
         liveDot.classList.remove('online');
-        setTimeout(function(){ toast('Server yeu cau ADMIN_KEY. Bam "Khoa admin" de nhap.', 'error'); }, 50);
+        setTimeout(function () { toast('Server yêu cầu ADMIN_KEY. Bấm "Khóa admin" để nhập.', 'error'); }, 60);
       } else {
-        toast('Khong tai duoc danh sach key: ' + e.message, 'error');
-        serverStatusEl.textContent = 'Mat ket noi';
+        toast('Không tải được danh sách key: ' + e.message, 'error');
+        serverStatusEl.textContent = 'Mất kết nối';
         liveDot.classList.add('offline');
         liveDot.classList.remove('online');
       }
@@ -263,7 +369,7 @@
 
   function renderKeys() {
     const keys = getFilteredKeys();
-    tableCount.textContent = keys.length + ' key' + (keys.length === 1 ? '' : '');
+    tableCount.textContent = keys.length + ' key';
 
     if (keys.length === 0) {
       keysTbody.innerHTML = '';
@@ -272,7 +378,7 @@
     }
 
     emptyState.classList.remove('show');
-    keysTbody.innerHTML = keys.map(function (k) {
+    keysTbody.innerHTML = keys.map(function (k, i) {
       const devices = Array.isArray(k.devices) ? k.devices : [];
       const max = k.maxDevices || 1;
       const count = devices.length;
@@ -290,7 +396,7 @@
         ? '<span class="note-text" title="' + escapeHtml(k.note) + '">' + escapeHtml(k.note) + '</span>'
         : '<span class="note-empty">—</span>';
 
-      return '<tr data-id="' + escapeHtml(k.id) + '">' +
+      return '<tr data-id="' + escapeHtml(k.id) + '" style="animation-delay:' + Math.min(i * 35, 420) + 'ms">' +
         '<td class="td-key">' +
           '<div class="key-cell">' +
             '<span class="key-text">' + escapeHtml(k.key) + '</span>' +
@@ -343,7 +449,7 @@
     if (durationDays === 'custom') {
       durationDays = customDaysInput.value.trim();
       if (!durationDays || Number(durationDays) <= 0) {
-        setFeedback('Vui l?ng nh?p s? ng�y h?p l?.', true);
+        setFeedback('Vui lòng nhập số ngày hợp lệ.', true);
         customDaysInput.focus();
         return;
       }
@@ -358,27 +464,26 @@
     };
 
     btnCreate.disabled = true;
-    btnCreate.querySelector('span').textContent = '�ang t?o...';
+    btnCreate.querySelector('span').textContent = 'Đang tạo...';
     try {
       const data = await api('/api/keys', {
         method: 'POST',
         body: JSON.stringify(payload),
       });
-      toast('�? t?o key th�nh c�ng.', 'success');
-      setFeedback('�? t?o: ' + data.key.key, false);
+      toast('Đã tạo key thành công.', 'success');
+      setFeedback('Đã tạo: ' + data.key.key, false);
       createForm.reset();
-      // restore default plan/duration
       createForm.querySelector('input[name="plan"][value="plus"]').checked = true;
       durationSelect.value = '30';
       customDaysWrap.style.display = 'none';
       maxDevicesInput.value = '1';
       await loadKeys();
     } catch (err) {
-      setFeedback(err.message || 'Kh�ng th? t?o key.', true);
-      toast(err.message || 'Kh�ng th? t?o key.', 'error');
+      setFeedback(err.message || 'Không thể tạo key.', true);
+      toast(err.message || 'Không thể tạo key.', 'error');
     } finally {
       btnCreate.disabled = false;
-      btnCreate.querySelector('span').textContent = 'T?o key';
+      btnCreate.querySelector('span').textContent = 'Tạo key';
     }
   });
 
@@ -392,8 +497,8 @@
     if (!key || !deviceId) return;
 
     btnVerify.disabled = true;
-    btnVerify.querySelector('span').textContent = '�ang ki?m tra...';
-    verifyResult.innerHTML = '<div class="verify-empty"><p>�ang x�c th?c...</p></div>';
+    btnVerify.querySelector('span').textContent = 'Đang kiểm tra...';
+    verifyResult.innerHTML = '<div class="verify-empty"><p>Đang xác thực...</p></div>';
 
     try {
       const data = await api('/api/verify', {
@@ -401,7 +506,6 @@
         body: JSON.stringify({ key: key, deviceId: deviceId, deviceName: deviceName }),
       });
       renderVerifyResult(true, data);
-      // refresh list because device/lastUsed may have changed
       loadKeys();
     } catch (err) {
       const data = (err && err.data) ? err.data : {};
@@ -409,7 +513,7 @@
       loadKeys();
     } finally {
       btnVerify.disabled = false;
-      btnVerify.querySelector('span').textContent = 'X�c th?c';
+      btnVerify.querySelector('span').textContent = 'Xác thực';
     }
   });
 
@@ -419,20 +523,20 @@
       ? '<div class="verify-status-icon ok"><svg width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="M6 12.5l4 4 8-9" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></div>'
       : '<div class="verify-status-icon bad"><svg width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="M8 8l8 8M16 8l-8 8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></div>';
 
-    const title = valid ? 'Key h?p l?' : 'Key kh�ng h?p l?';
+    const title = valid ? 'Key hợp lệ' : 'Key không hợp lệ';
     const msg = valid
-      ? 'Thi?t b? �? ��?c x�c th?c v� c� th? s? d?ng.'
-      : escapeHtml(data.error || 'Kh�ng th? x�c th?c key.');
+      ? 'Thiết bị đã được xác thực và có thể sử dụng.'
+      : escapeHtml(data.error || 'Không thể xác thực key.');
 
-    var details = '';
+    let details = '';
     if (data.plan || data.status || data.expiresAt !== undefined || data.maxDevices !== undefined) {
       details += '<dl class="verify-details">';
       if (data.key) details += '<dt>Key</dt><dd class="mono">' + escapeHtml(data.key) + '</dd>';
-      if (data.plan) details += '<dt>G�i</dt><dd>' + escapeHtml(planLabel(data.plan)) + '</dd>';
-      if (data.status) details += '<dt>Tr?ng th�i</dt><dd>' + escapeHtml(statusLabel(data.status)) + '</dd>';
-      if (data.expiresAt !== undefined) details += '<dt>H?t h?n</dt><dd>' + escapeHtml(data.expiresAt ? fmtDate(data.expiresAt) : 'V?nh vi?n') + '</dd>';
-      if (data.maxDevices !== undefined) details += '<dt>Thi?t b?</dt><dd>' + escapeHtml(String(data.deviceCount ?? '-')) + ' / ' + escapeHtml(String(data.maxDevices)) + '</dd>';
-      if (data.device && data.device.name) details += '<dt>Thi?t b? n�y</dt><dd>' + escapeHtml(data.device.name) + '</dd>';
+      if (data.plan) details += '<dt>Gói</dt><dd>' + escapeHtml(planLabel(data.plan)) + '</dd>';
+      if (data.status) details += '<dt>Trạng thái</dt><dd>' + escapeHtml(statusLabel(data.status)) + '</dd>';
+      if (data.expiresAt !== undefined) details += '<dt>Hết hạn</dt><dd>' + escapeHtml(data.expiresAt ? fmtDate(data.expiresAt) : 'Vĩnh viễn') + '</dd>';
+      if (data.maxDevices !== undefined) details += '<dt>Thiết bị</dt><dd>' + escapeHtml(String(data.deviceCount ?? '-')) + ' / ' + escapeHtml(String(data.maxDevices)) + '</dd>';
+      if (data.device && data.device.name) details += '<dt>Thiết bị này</dt><dd>' + escapeHtml(data.device.name) + '</dd>';
       details += '</dl>';
     }
 
@@ -454,7 +558,7 @@
     tab.addEventListener('click', function () {
       currentPlanFilter = tab.getAttribute('data-plan-filter') || 'all';
       filterTabs.forEach(function (t) {
-        var active = t === tab;
+        const active = t === tab;
         t.classList.toggle('active', active);
         t.setAttribute('aria-selected', active ? 'true' : 'false');
       });
@@ -467,7 +571,7 @@
     renderKeys();
   });
 
-  var searchTimer = null;
+  let searchTimer = null;
   searchInput.addEventListener('input', function () {
     clearTimeout(searchTimer);
     searchTimer = setTimeout(function () {
@@ -478,53 +582,37 @@
 
   // ---------- Table actions ----------
   keysTbody.addEventListener('click', async function (e) {
-    var btn = e.target.closest('[data-action]');
+    const btn = e.target.closest('[data-action]');
     if (!btn) return;
-    var action = btn.getAttribute('data-action');
-    var id = btn.getAttribute('data-id');
-    var keyVal = btn.getAttribute('data-key');
+    const action = btn.getAttribute('data-action');
+    const id = btn.getAttribute('data-id');
+    const keyVal = btn.getAttribute('data-key');
 
     if (action === 'copy') {
       copyText(keyVal || '');
       return;
     }
 
-    var record = allKeys.find(function (k) { return k.id === id; });
+    const record = allKeys.find(function (k) { return k.id === id; });
     if (!record) {
-      toast('Kh�ng t?m th?y key.', 'error');
+      toast('Không tìm thấy key.', 'error');
       return;
     }
 
-    if (action === 'extend') {
-      openExtendModal(record);
-      return;
-    }
-    if (action === 'edit') {
-      openEditModal(record);
-      return;
-    }
-    if (action === 'revoke') {
-      await toggleRevoke(record, true);
-      return;
-    }
-    if (action === 'unrevoke') {
-      await toggleRevoke(record, false);
-      return;
-    }
-    if (action === 'delete') {
-      await deleteKey(record);
-      return;
-    }
+    if (action === 'extend') { openExtendModal(record); return; }
+    if (action === 'edit') { openEditModal(record); return; }
+    if (action === 'revoke') { await toggleRevoke(record, true); return; }
+    if (action === 'unrevoke') { await toggleRevoke(record, false); return; }
+    if (action === 'delete') { await deleteKey(record); return; }
   });
 
   async function copyText(text) {
     if (!text) return;
     try {
       await navigator.clipboard.writeText(text);
-      toast('�? sao ch�p key.', 'success');
+      toast('Đã sao chép key.', 'success');
     } catch (e) {
-      // fallback
-      var ta = document.createElement('textarea');
+      const ta = document.createElement('textarea');
       ta.value = text;
       ta.style.position = 'fixed';
       ta.style.left = '-9999px';
@@ -532,17 +620,17 @@
       ta.select();
       try {
         document.execCommand('copy');
-        toast('�? sao ch�p key.', 'success');
+        toast('Đã sao chép key.', 'success');
       } catch (err) {
-        toast('Kh�ng th? sao ch�p.', 'error');
+        toast('Không thể sao chép.', 'error');
       }
       document.body.removeChild(ta);
     }
   }
 
   async function toggleRevoke(record, revoked) {
-    var ok = window.confirm(
-      (revoked ? 'Thu h?i key n�y?' : 'B? thu h?i key n�y?') +
+    const ok = window.confirm(
+      (revoked ? 'Thu hồi key này?' : 'Bỏ thu hồi key này?') +
       '\n\n' + record.key
     );
     if (!ok) return;
@@ -551,22 +639,22 @@
         method: 'PUT',
         body: JSON.stringify({ revoked: revoked }),
       });
-      toast(revoked ? '�? thu h?i key.' : '�? m? l?i key.', 'success');
+      toast(revoked ? 'Đã thu hồi key.' : 'Đã mở lại key.', 'success');
       await loadKeys();
     } catch (err) {
-      toast(err.message || 'Thao t�c th?t b?i.', 'error');
+      toast(err.message || 'Thao tác thất bại.', 'error');
     }
   }
 
   async function deleteKey(record) {
-    var ok = window.confirm('X�a v?nh vi?n key n�y?\n\n' + record.key + '\n\nH�nh �?ng n�y kh�ng th? ho�n t�c.');
+    const ok = window.confirm('Xóa vĩnh viễn key này?\n\n' + record.key + '\n\nHành động này không thể hoàn tác.');
     if (!ok) return;
     try {
       await api('/api/keys/' + encodeURIComponent(record.id), { method: 'DELETE' });
-      toast('�? x�a key.', 'success');
+      toast('Đã xóa key.', 'success');
       await loadKeys();
     } catch (err) {
-      toast(err.message || 'Kh�ng th? x�a key.', 'error');
+      toast(err.message || 'Không thể xóa key.', 'error');
     }
   }
 
@@ -597,7 +685,7 @@
 
   function openExtendModal(record) {
     activeModalKeyId = record.id;
-    var html = ''
+    const html = ''
       + '<div class="modal-section">'
       +   '<span class="modal-label">Key</span>'
       +   '<div class="modal-key-display">' + escapeHtml(record.key) + '</div>'
@@ -605,27 +693,27 @@
       + '<div class="modal-section">'
       +   '<div class="field-row">'
       +     '<label class="field">'
-      +       '<span class="field-label">Gia h?n th�m (ng�y)</span>'
+      +       '<span class="field-label">Gia hạn thêm (ngày)</span>'
       +       '<input type="number" id="extendDays" class="input" min="1" max="36500" value="30" />'
       +     '</label>'
       +     '<div class="field" style="display:flex;align-items:flex-end;">'
-      +       '<button type="button" class="btn btn-primary" id="btnDoExtend" style="width:100%;justify-content:center;">Gia h?n</button>'
+      +       '<button type="button" class="btn btn-primary" id="btnDoExtend" style="width:100%;">Gia hạn</button>'
       +     '</div>'
       +   '</div>'
-      +   '<p class="modal-note">N?u key �? h?t h?n, th?i gian s? ��?c t�nh t? h�m nay. N?u c?n h?n, s? c?ng d?n v�o ng�y h?t h?n hi?n t?i.</p>'
+      +   '<p class="modal-note">Nếu key đã hết hạn, thời gian sẽ được tính từ hôm nay. Nếu còn hạn, sẽ cộng dồn vào ngày hết hạn hiện tại.</p>'
       + '</div>'
       + '<div class="modal-divider"></div>'
       + '<div class="modal-section">'
-      +   '<span class="modal-label">Ho?c chuy?n sang v?nh vi?n</span>'
-      +   '<button type="button" class="btn btn-secondary" id="btnMakePermanent">�?t v?nh vi?n</button>'
+      +   '<span class="modal-label">Hoặc chuyển sang vĩnh viễn</span>'
+      +   '<button type="button" class="btn btn-secondary" id="btnMakePermanent">Đặt vĩnh viễn</button>'
       + '</div>';
 
-    openModal('Gia h?n', 'Gia h?n key', html);
+    openModal('Gia hạn', 'Gia hạn key', html);
 
     document.getElementById('btnDoExtend').addEventListener('click', async function () {
-      var days = Number(document.getElementById('extendDays').value);
+      const days = Number(document.getElementById('extendDays').value);
       if (!Number.isFinite(days) || days <= 0) {
-        toast('S? ng�y kh�ng h?p l?.', 'error');
+        toast('Số ngày không hợp lệ.', 'error');
         return;
       }
       try {
@@ -633,63 +721,62 @@
           method: 'POST',
           body: JSON.stringify({ days: Math.floor(days) }),
         });
-        toast('�? gia h?n key.', 'success');
+        toast('Đã gia hạn key.', 'success');
         closeModal();
         await loadKeys();
       } catch (err) {
-        toast(err.message || 'Kh�ng th? gia h?n.', 'error');
+        toast(err.message || 'Không thể gia hạn.', 'error');
       }
     });
 
     document.getElementById('btnMakePermanent').addEventListener('click', async function () {
-      var ok = window.confirm('Chuy?n key n�y sang v?nh vi?n?');
+      const ok = window.confirm('Chuyển key này sang vĩnh viễn?');
       if (!ok) return;
       try {
         await api('/api/keys/' + encodeURIComponent(record.id) + '/extend', {
           method: 'POST',
           body: JSON.stringify({ permanent: true }),
         });
-        toast('�? �?t key v?nh vi?n.', 'success');
+        toast('Đã đặt key vĩnh viễn.', 'success');
         closeModal();
         await loadKeys();
       } catch (err) {
-        toast(err.message || 'Kh�ng th? c?p nh?t.', 'error');
+        toast(err.message || 'Không thể cập nhật.', 'error');
       }
     });
   }
 
   function openEditModal(record) {
     activeModalKeyId = record.id;
-    var devices = Array.isArray(record.devices) ? record.devices : [];
-    var deviceListHtml = '';
+    const devices = Array.isArray(record.devices) ? record.devices : [];
+    let deviceListHtml = '';
     if (devices.length === 0) {
-      deviceListHtml = '<div class="device-empty">Ch�a c� thi?t b? n�o ��?c k�ch ho?t.</div>';
+      deviceListHtml = '<div class="device-empty">Chưa có thiết bị nào được kích hoạt.</div>';
     } else {
       deviceListHtml = '<ul class="device-list">' + devices.map(function (d) {
         return '<li class="device-item">'
           + '<div class="device-item-main">'
-          +   '<p class="device-item-name">' + escapeHtml(d.name || 'Unknown device') + '</p>'
+          +   '<p class="device-item-name">' + escapeHtml(d.name || 'Thiết bị không tên') + '</p>'
           +   '<p class="device-item-id">' + escapeHtml(d.id || '') + '</p>'
           + '</div>'
           + '<div class="device-item-meta">'
-          +   '<div>K�ch ho?t: ' + escapeHtml(fmtDateShort(d.activatedAt)) + '</div>'
-          +   '<div>L?n cu?i: ' + escapeHtml(fmtDateShort(d.lastSeenAt)) + '</div>'
+          +   '<div>Kích hoạt: ' + escapeHtml(fmtDateShort(d.activatedAt)) + '</div>'
+          +   '<div>Lần cuối: ' + escapeHtml(fmtDateShort(d.lastSeenAt)) + '</div>'
           + '</div>'
           + '</li>';
       }).join('') + '</ul>';
     }
 
-    var expiryValue = '';
+    let expiryValue = '';
     if (record.expiresAt) {
-      var d = new Date(record.expiresAt);
+      const d = new Date(record.expiresAt);
       if (!Number.isNaN(d.getTime())) {
-        // format for datetime-local: YYYY-MM-DDTHH:MM
-        var pad = function (n) { return String(n).padStart(2, '0'); };
+        const pad = function (n) { return String(n).padStart(2, '0'); };
         expiryValue = d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + 'T' + pad(d.getHours()) + ':' + pad(d.getMinutes());
       }
     }
 
-    var html = ''
+    const html = ''
       + '<div class="modal-section">'
       +   '<span class="modal-label">Key</span>'
       +   '<div class="modal-key-display">' + escapeHtml(record.key) + '</div>'
@@ -697,7 +784,7 @@
       + '<div class="modal-section">'
       +   '<div class="field-row">'
       +     '<label class="field">'
-      +       '<span class="field-label">H?ng</span>'
+      +       '<span class="field-label">Hạng</span>'
       +       '<div class="select-wrap">'
       +         '<select id="editPlan" class="input">'
       +           '<option value="plus"' + (record.plan === 'plus' ? ' selected' : '') + '>Plus</option>'
@@ -706,54 +793,54 @@
       +       '</div>'
       +     '</label>'
       +     '<label class="field">'
-      +       '<span class="field-label">S? thi?t b? t?i �a</span>'
+      +       '<span class="field-label">Số thiết bị tối đa</span>'
       +       '<input type="number" id="editMaxDevices" class="input" min="1" max="999" value="' + escapeHtml(String(record.maxDevices || 1)) + '" />'
       +     '</label>'
       +   '</div>'
       + '</div>'
       + '<div class="modal-section">'
       +   '<label class="field">'
-      +     '<span class="field-label">Ng�y h?t h?n (�? tr?ng = v?nh vi?n)</span>'
+      +     '<span class="field-label">Ngày hết hạn (để trống = vĩnh viễn)</span>'
       +     '<input type="datetime-local" id="editExpiresAt" class="input" value="' + escapeHtml(expiryValue) + '" />'
       +   '</label>'
-      +   '<p class="modal-note">M?o: x�a tr?ng tr�?ng n�y �? �?t key v?nh vi?n.</p>'
+      +   '<p class="modal-note">Mẹo: xóa trống trường này để đặt key vĩnh viễn.</p>'
       + '</div>'
       + '<div class="modal-section">'
       +   '<label class="field">'
-      +     '<span class="field-label">Ghi ch�</span>'
-      +     '<input type="text" id="editNote" class="input" maxlength="200" value="' + escapeHtml(record.note || '') + '" placeholder="Ghi ch�..." />'
+      +     '<span class="field-label">Ghi chú</span>'
+      +     '<input type="text" id="editNote" class="input" maxlength="200" value="' + escapeHtml(record.note || '') + '" placeholder="Ghi chú..." />'
       +   '</label>'
       + '</div>'
       + '<div class="modal-section">'
       +   '<div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px;">'
-      +     '<span class="modal-label" style="margin:0;">Thi?t b? �? k�ch ho?t (' + devices.length + '/' + escapeHtml(String(record.maxDevices || 1)) + ')</span>'
-      +     '<button type="button" class="btn btn-ghost btn-sm" id="btnResetDevices">Reset thi?t b?</button>'
+      +     '<span class="modal-label" style="margin:0;">Thiết bị đã kích hoạt (' + devices.length + '/' + escapeHtml(String(record.maxDevices || 1)) + ')</span>'
+      +     '<button type="button" class="btn btn-ghost btn-sm" id="btnResetDevices">Reset thiết bị</button>'
       +   '</div>'
       +   deviceListHtml
       + '</div>'
       + '<div class="modal-divider"></div>'
       + '<div class="danger-zone">'
-      +   '<p class="danger-zone-title">V�ng nguy hi?m</p>'
-      +   '<p class="danger-zone-desc">X�a key s? g? b? ho�n to�n kh?i h? th?ng. H�nh �?ng n�y kh�ng th? ho�n t�c.</p>'
-      +   '<button type="button" class="btn btn-danger btn-sm" id="btnDeleteFromModal">X�a key n�y</button>'
+      +   '<p class="danger-zone-title">Vùng nguy hiểm</p>'
+      +   '<p class="danger-zone-desc">Xóa key sẽ gỡ bỏ hoàn toàn khỏi hệ thống. Hành động này không thể hoàn tác.</p>'
+      +   '<button type="button" class="btn btn-danger btn-sm" id="btnDeleteFromModal">Xóa key này</button>'
       + '</div>'
       + '<div class="modal-actions">'
       +   '<div class="spacer"></div>'
-      +   '<button type="button" class="btn btn-ghost" id="btnCancelEdit">H?y</button>'
-      +   '<button type="button" class="btn btn-primary" id="btnSaveEdit">L�u thay �?i</button>'
+      +   '<button type="button" class="btn btn-ghost" id="btnCancelEdit">Hủy</button>'
+      +   '<button type="button" class="btn btn-primary" id="btnSaveEdit">Lưu thay đổi</button>'
       + '</div>';
 
-    openModal('Ch?nh s?a', 'C?p nh?t key', html);
+    openModal('Chỉnh sửa', 'Cập nhật key', html);
 
     document.getElementById('btnCancelEdit').addEventListener('click', closeModal);
 
     document.getElementById('btnSaveEdit').addEventListener('click', async function () {
-      var plan = document.getElementById('editPlan').value;
-      var maxDevices = Number(document.getElementById('editMaxDevices').value || 1);
-      var expiresAtRaw = document.getElementById('editExpiresAt').value;
-      var note = document.getElementById('editNote').value.trim();
+      const plan = document.getElementById('editPlan').value;
+      const maxDevices = Number(document.getElementById('editMaxDevices').value || 1);
+      const expiresAtRaw = document.getElementById('editExpiresAt').value;
+      const note = document.getElementById('editNote').value.trim();
 
-      var payload = {
+      const payload = {
         plan: plan,
         maxDevices: maxDevices,
         note: note,
@@ -765,24 +852,24 @@
           method: 'PUT',
           body: JSON.stringify(payload),
         });
-        toast('�? l�u thay �?i.', 'success');
+        toast('Đã lưu thay đổi.', 'success');
         closeModal();
         await loadKeys();
       } catch (err) {
-        toast(err.message || 'Kh�ng th? l�u.', 'error');
+        toast(err.message || 'Không thể lưu.', 'error');
       }
     });
 
     document.getElementById('btnResetDevices').addEventListener('click', async function () {
-      var ok = window.confirm('X�a to�n b? thi?t b? �? k�ch ho?t cho key n�y?');
+      const ok = window.confirm('Xóa toàn bộ thiết bị đã kích hoạt cho key này?');
       if (!ok) return;
       try {
         await api('/api/keys/' + encodeURIComponent(record.id) + '/reset-devices', { method: 'POST' });
-        toast('�? reset thi?t b?.', 'success');
+        toast('Đã reset thiết bị.', 'success');
         closeModal();
         await loadKeys();
       } catch (err) {
-        toast(err.message || 'Kh�ng th? reset thi?t b?.', 'error');
+        toast(err.message || 'Không thể reset thiết bị.', 'error');
       }
     });
 
@@ -797,15 +884,17 @@
     if (adminKeyBtn) adminKeyBtn.addEventListener('click', promptAdminKey);
     syncAdminUi();
 
-    // default verify device id for convenience
+    setupReveal();
+    setupTilt();
+    setupRipples();
+
     verifyDeviceIdInput.value = 'DEV-' + Math.random().toString(36).slice(2, 8).toUpperCase();
 
     loadConfig();
     loadKeys();
-    // periodic refresh for status/expiry changes
+
     setInterval(function () {
       loadStats();
-      // Re-render expiry labels without refetching too aggressively
       renderKeys();
     }, 60000);
   }

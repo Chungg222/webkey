@@ -7,7 +7,7 @@
   <meta name="description" content="Hệ thống quản lý và xác thực key Plus/Pro: tạo key, gia hạn, giới hạn thiết bị, thu hồi." />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&amp;family=IBM+Plex+Mono:wght@400;500&amp;display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&amp;family=IBM+Plex+Mono:wght@400;500&amp;family=Space+Grotesk:wght@500;600;700&amp;display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
@@ -18,7 +18,7 @@
   </div>
 
   <div class="app">
-    <header class="site-header">
+    <header class="site-header" data-reveal>
       <div class="brand">
         <div class="brand-mark" aria-hidden="true">
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
@@ -45,15 +45,34 @@
     </header>
 
     <main class="main">
-      <section class="hero">
-        <p class="eyebrow">Bảng điều khiển</p>
-        <h1 class="hero-title">Quản lý key <span class="hero-accent">Plus &amp; Pro</span></h1>
-        <p class="hero-sub">Tạo key, đặt thời hạn hoặc vĩnh viễn, giới hạn thiết bị, gia hạn và xác thực — tất cả trong một nơi.</p>
+      <section class="hero" data-reveal>
+        <div class="hero-copy">
+          <p class="eyebrow">Bảng điều khiển</p>
+          <h1 class="hero-title">Quản lý key <span class="hero-accent">Plus &amp; Pro</span></h1>
+          <p class="hero-sub">Tạo key, đặt thời hạn hoặc vĩnh viễn, giới hạn thiết bị, gia hạn và xác thực — tất cả trong một nơi.</p>
+        </div>
+        <div class="hero-visual" data-tilt aria-hidden="true">
+          <span class="orbit orbit-1"></span>
+          <span class="orbit orbit-2"></span>
+          <div class="key-3d">
+            <div class="key-3d-top">
+              <span class="key-3d-plan">WEBKEY ACCESS</span>
+              <span class="key-3d-dot"></span>
+            </div>
+            <div class="key-3d-code">WK-••••-••••-••••</div>
+            <div class="key-3d-foot">
+              <span>VERIFIED</span>
+              <span>3D LICENSE</span>
+            </div>
+          </div>
+          <span class="chip chip-plus">PLUS</span>
+          <span class="chip chip-pro">PRO</span>
+        </div>
       </section>
 
       <!-- Stats -->
-      <section class="stats" aria-label="Thống kê">
-        <div class="stat-card">
+      <section class="stats" aria-label="Thống kê" data-reveal>
+        <div class="stat-card" data-tilt>
           <div class="stat-icon stat-icon-total">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 7.5h16M4 12h16M4 16.5h16" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
           </div>
@@ -62,7 +81,7 @@
             <p class="stat-value" id="statTotal">0</p>
           </div>
         </div>
-        <div class="stat-card">
+        <div class="stat-card" data-tilt>
           <div class="stat-icon stat-icon-active">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M7 12.5l3.2 3.2L17 8.8" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
           </div>
@@ -71,7 +90,7 @@
             <p class="stat-value" id="statActive">0</p>
           </div>
         </div>
-        <div class="stat-card">
+        <div class="stat-card" data-tilt>
           <div class="stat-icon stat-icon-plus">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
           </div>
@@ -80,7 +99,7 @@
             <p class="stat-value" id="statPlus">0</p>
           </div>
         </div>
-        <div class="stat-card">
+        <div class="stat-card" data-tilt>
           <div class="stat-icon stat-icon-pro">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3.5l2.4 4.86 5.37.78-3.89 3.79.92 5.35L12 15.9 7.2 18.28l.92-5.35-3.89-3.79 5.37-.78L12 3.5z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>
           </div>
@@ -93,7 +112,7 @@
 
       <div class="workspace">
         <!-- Create key panel -->
-        <section class="panel panel-create">
+        <section class="panel panel-create" data-reveal data-tilt="soft">
           <div class="panel-head">
             <div>
               <p class="panel-kicker">Tạo mới</p>
@@ -184,7 +203,7 @@
         </section>
 
         <!-- Verify panel -->
-        <section class="panel panel-verify">
+        <section class="panel panel-verify" data-reveal data-tilt="soft">
           <div class="panel-head">
             <div>
               <p class="panel-kicker">Kiểm tra</p>
@@ -230,7 +249,7 @@
       </div>
 
       <!-- Keys list -->
-      <section class="panel panel-list">
+      <section class="panel panel-list" data-reveal>
         <div class="panel-head panel-head-list">
           <div>
             <p class="panel-kicker">Danh sách</p>
@@ -290,7 +309,7 @@
       </section>
     </main>
 
-    <footer class="site-footer">
+    <footer class="site-footer" data-reveal>
       <p><span class="footer-brand">WebKey</span> &middot; Lưu trữ cục bộ tại <code>data/keys.json</code></p>
       <p class="footer-note">Dữ liệu được lưu trên máy chạy server.</p>
     </footer>
