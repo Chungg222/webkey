@@ -1812,6 +1812,104 @@ code {
 .modal-inline-row .field { flex: 1; min-width: 0; }
 .modal-inline-row .btn { flex-shrink: 0; }
 
+/* Admin key modal */
+.admin-overlay {
+  z-index: 120;
+  background: rgba(3, 6, 16, 0.8);
+}
+
+.admin-modal {
+  width: min(480px, 100%);
+  border-color: rgba(77, 227, 255, 0.38);
+  box-shadow: var(--shadow-lg), 0 0 70px rgba(77, 227, 255, 0.14);
+}
+
+.admin-modal .modal-head { margin-bottom: 12px; }
+
+.admin-modal-icon {
+  width: 48px;
+  height: 48px;
+  margin-bottom: 15px;
+  border-radius: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--accent);
+  background: linear-gradient(145deg, rgba(77, 227, 255, 0.16), rgba(139, 108, 255, 0.12));
+  border: 1px solid var(--accent-line);
+  box-shadow: 0 0 26px rgba(77, 227, 255, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  transform: rotateX(8deg) rotateY(-8deg);
+}
+
+.admin-modal-desc {
+  font-size: 13px;
+  color: var(--ink-muted);
+  line-height: 1.75;
+  margin-bottom: 18px;
+}
+
+.admin-key-input {
+  font-size: 15px;
+  letter-spacing: 0.06em;
+}
+
+.admin-remember {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  margin-top: 14px;
+  font-size: 12.5px;
+  color: var(--ink-muted);
+  cursor: pointer;
+  user-select: none;
+}
+
+.admin-remember input {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 17px;
+  height: 17px;
+  border-radius: 5px;
+  border: 1px solid var(--line-strong);
+  background: rgba(7, 12, 26, 0.8);
+  display: grid;
+  place-content: center;
+  cursor: pointer;
+  transition: all var(--transition);
+}
+
+.admin-remember input::after {
+  content: '';
+  width: 9px;
+  height: 9px;
+  border-radius: 2px;
+  transform: scale(0);
+  background: var(--accent);
+  box-shadow: 0 0 10px rgba(77, 227, 255, 0.7);
+  transition: transform 0.2s var(--ease);
+}
+
+.admin-remember input:checked {
+  border-color: var(--accent);
+  background: var(--accent-pale);
+}
+
+.admin-remember input:checked::after { transform: scale(1); }
+
+.admin-remember input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+.admin-modal-note {
+  margin-top: 12px;
+  font-size: 11.5px;
+  color: var(--ink-soft);
+  line-height: 1.7;
+}
+
+.admin-modal-note strong { color: var(--ink-muted); }
+
 /* Device list in modal */
 .device-list {
   list-style: none;
