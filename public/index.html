@@ -1,0 +1,322 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>WebKey - Quản lý & Xác thực Key</title>
+  <meta name="description" content="Hệ thống quản lý và xác thực key Plus/Pro: tạo key, gia hạn, giới hạn thiết bị, thu hồi." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&amp;family=IBM+Plex+Mono:wght@400;500&amp;display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="page-bg" aria-hidden="true">
+    <span class="bg-orb orb-a"></span>
+    <span class="bg-orb orb-b"></span>
+    <span class="bg-grid"></span>
+  </div>
+
+  <div class="app">
+    <header class="site-header">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <path d="M7.5 14.5L10 12L7.5 9.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M12.5 15.5H16.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+            <rect x="3" y="5" width="18" height="14" rx="3.5" stroke="currentColor" stroke-width="1.6"/>
+          </svg>
+        </div>
+        <div class="brand-text">
+          <p class="brand-name">WebKey</p>
+          <p class="brand-tag">Quản lý &amp; xác thực license</p>
+        </div>
+      </div>
+      <div class="header-right">
+        <button type="button" class="admin-key-btn" id="adminKeyBtn" title="Đặt khóa admin (nếu server bật ADMIN_KEY)">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true" style="vertical-align:-2px"><rect x="5" y="10" width="14" height="10" rx="2.2" stroke="currentColor" stroke-width="1.6"/><path d="M8 10V7a4 4 0 118 0v3" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+          <span id="adminKeyBtnText">Khóa admin</span>
+        </button>
+        <div class="live-pill" title="Trạng thái máy chủ">
+          <span class="live-dot"></span>
+          <span id="serverStatus">Đang kết nối...</span>
+        </div>
+      </div>
+    </header>
+
+    <main class="main">
+      <section class="hero">
+        <p class="eyebrow">Bảng điều khiển</p>
+        <h1 class="hero-title">Quản lý key <span class="hero-accent">Plus &amp; Pro</span></h1>
+        <p class="hero-sub">Tạo key, đặt thời hạn hoặc vĩnh viễn, giới hạn thiết bị, gia hạn và xác thực — tất cả trong một nơi.</p>
+      </section>
+
+      <!-- Stats -->
+      <section class="stats" aria-label="Thống kê">
+        <div class="stat-card">
+          <div class="stat-icon stat-icon-total">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 7.5h16M4 12h16M4 16.5h16" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+          </div>
+          <div class="stat-body">
+            <p class="stat-label">Tổng key</p>
+            <p class="stat-value" id="statTotal">0</p>
+          </div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-icon stat-icon-active">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M7 12.5l3.2 3.2L17 8.8" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </div>
+          <div class="stat-body">
+            <p class="stat-label">Đang hoạt động</p>
+            <p class="stat-value" id="statActive">0</p>
+          </div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-icon stat-icon-plus">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+          </div>
+          <div class="stat-body">
+            <p class="stat-label">Gói Plus</p>
+            <p class="stat-value" id="statPlus">0</p>
+          </div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-icon stat-icon-pro">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3.5l2.4 4.86 5.37.78-3.89 3.79.92 5.35L12 15.9 7.2 18.28l.92-5.35-3.89-3.79 5.37-.78L12 3.5z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>
+          </div>
+          <div class="stat-body">
+            <p class="stat-label">Gói Pro</p>
+            <p class="stat-value" id="statPro">0</p>
+          </div>
+        </div>
+      </section>
+
+      <div class="workspace">
+        <!-- Create key panel -->
+        <section class="panel panel-create">
+          <div class="panel-head">
+            <div>
+              <p class="panel-kicker">Tạo mới</p>
+              <h2 class="panel-title">Tạo key cấp phép</h2>
+              <p class="panel-desc">Chọn gói, thời hạn và số thiết bị cho key mới.</p>
+            </div>
+          </div>
+
+          <form id="createForm" class="form" autocomplete="off">
+            <div class="field">
+              <span class="field-label">Hạng key</span>
+              <div class="plan-picker" role="radiogroup" aria-label="Chọn hạng key">
+                <label class="plan-option">
+                  <input type="radio" name="plan" value="plus" checked />
+                  <span class="plan-card">
+                    <span class="plan-top">
+                      <span class="plan-badge plan-badge-plus">PLUS</span>
+                      <span class="plan-check" aria-hidden="true">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none"><path d="M6 12.5l4 4 8-9" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                      </span>
+                    </span>
+                    <span class="plan-name">Plus</span>
+                    <span class="plan-note">Gói tiêu chuẩn cho nhu cầu cơ bản.</span>
+                  </span>
+                </label>
+                <label class="plan-option">
+                  <input type="radio" name="plan" value="pro" />
+                  <span class="plan-card plan-card-pro">
+                    <span class="plan-top">
+                      <span class="plan-badge plan-badge-pro">PRO</span>
+                      <span class="plan-check" aria-hidden="true">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none"><path d="M6 12.5l4 4 8-9" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                      </span>
+                    </span>
+                    <span class="plan-name">Pro</span>
+                    <span class="plan-note">Gói nâng cao, đầy đủ tính năng.</span>
+                  </span>
+                </label>
+              </div>
+            </div>
+
+            <div class="field-row">
+              <label class="field">
+                <span class="field-label">Thời hạn</span>
+                <div class="select-wrap">
+                  <select id="durationSelect" class="input">
+                    <option value="7">7 ngày</option>
+                    <option value="30" selected>30 ngày</option>
+                    <option value="90">90 ngày</option>
+                    <option value="180">180 ngày</option>
+                    <option value="365">365 ngày</option>
+                    <option value="permanent">Vĩnh viễn</option>
+                    <option value="custom">Tùy chỉnh (ngày)...</option>
+                  </select>
+                </div>
+              </label>
+              <label class="field" id="customDaysWrap" style="display:none;">
+                <span class="field-label">Số ngày</span>
+                <input type="number" id="customDays" class="input" min="1" max="36500" placeholder="Ví dụ: 45" />
+              </label>
+            </div>
+
+            <div class="field-row">
+              <label class="field">
+                <span class="field-label">Số thiết bị tối đa</span>
+                <input type="number" id="maxDevices" class="input" min="1" max="999" value="1" />
+              </label>
+              <label class="field">
+                <span class="field-label">Ghi chú (tùy chọn)</span>
+                <input type="text" id="note" class="input" maxlength="200" placeholder="Tên khách, đơn hàng..." />
+              </label>
+            </div>
+
+            <label class="field">
+              <span class="field-label">Key tùy chỉnh (tùy chọn)</span>
+              <input type="text" id="customKey" class="input input-mono" maxlength="64" placeholder="Để trống để tự tạo tự động" />
+              <span class="field-hint">Nếu bỏ trống, hệ thống sẽ tự sinh key theo định dạng <span class="mono">PLUS-XXXX-XXXX-XXXX</span>.</span>
+            </label>
+
+            <div class="form-actions">
+              <button type="submit" class="btn btn-primary" id="btnCreate">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true" style="vertical-align:-2px"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+                <span>Tạo key</span>
+              </button>
+              <p class="form-feedback" id="createFeedback" role="status" aria-live="polite"></p>
+            </div>
+          </form>
+        </section>
+
+        <!-- Verify panel -->
+        <section class="panel panel-verify">
+          <div class="panel-head">
+            <div>
+              <p class="panel-kicker">Kiểm tra</p>
+              <h2 class="panel-title">Xác thực key</h2>
+              <p class="panel-desc">Mô phỏng thiết bị gọi API để kích hoạt / kiểm tra key.</p>
+            </div>
+          </div>
+
+          <form id="verifyForm" class="form" autocomplete="off">
+            <label class="field">
+              <span class="field-label">Key</span>
+              <input type="text" id="verifyKey" class="input input-mono" placeholder="PLUS-XXXX-XXXX-XXXX" required />
+            </label>
+            <label class="field">
+              <span class="field-label">Device ID</span>
+              <input type="text" id="verifyDeviceId" class="input input-mono" placeholder="VD: DEVICE-001" required />
+            </label>
+            <label class="field">
+              <span class="field-label">Tên thiết bị</span>
+              <input type="text" id="verifyDeviceName" class="input" placeholder="VD: PC Văn phòng" />
+            </label>
+            <div class="form-actions">
+              <button type="submit" class="btn btn-secondary" id="btnVerify">
+                <span>Xác thực</span>
+              </button>
+            </div>
+          </form>
+
+          <div class="verify-result" id="verifyResult" aria-live="polite">
+            <div class="verify-empty">
+              <span class="verify-empty-icon" aria-hidden="true">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none"><path d="M12 3l7 3v5c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6l7-3z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M9 12l2 2 4-5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              </span>
+              <p>Kết quả xác thực sẽ hiển thị ở đây.</p>
+            </div>
+          </div>
+
+          <div class="api-hint">
+            <p class="api-hint-title">Gợi ý tích hợp</p>
+            <p class="api-hint-text">Ứng dụng của bạn có thể gọi <code>POST /api/verify</code> với JSON <code>{ "key", "deviceId", "deviceName" }</code>.</p>
+          </div>
+        </section>
+      </div>
+
+      <!-- Keys list -->
+      <section class="panel panel-list">
+        <div class="panel-head panel-head-list">
+          <div>
+            <p class="panel-kicker">Danh sách</p>
+            <h2 class="panel-title">Key đã tạo</h2>
+          </div>
+          <div class="list-tools">
+            <label class="search-wrap">
+              <span class="search-icon" aria-hidden="true">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none"><circle cx="11" cy="11" r="6.5" stroke="currentColor" stroke-width="1.6"/><path d="M16.5 16.5L20 20" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+              </span>
+              <input type="text" id="searchInput" class="input input-search" placeholder="Tìm theo key, ghi chú..." />
+            </label>
+            <div class="filter-tabs" role="tablist" aria-label="Lọc theo gói">
+              <button type="button" class="filter-tab active" data-plan-filter="all" role="tab" aria-selected="true">Tất cả</button>
+              <button type="button" class="filter-tab" data-plan-filter="plus" role="tab" aria-selected="false">Plus</button>
+              <button type="button" class="filter-tab" data-plan-filter="pro" role="tab" aria-selected="false">Pro</button>
+            </div>
+            <div class="select-wrap select-wrap-sm">
+              <select id="statusFilter" class="input input-sm" aria-label="Lọc theo trạng thái">
+                <option value="all">Mọi trạng thái</option>
+                <option value="active">Đang hoạt động</option>
+                <option value="expired">Hết hạn</option>
+                <option value="revoked">Đã thu hồi</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <div class="table-wrap" id="tableWrap">
+          <table class="keys-table">
+            <thead>
+              <tr>
+                <th>Key</th>
+                <th>Hạng</th>
+                <th>Trạng thái</th>
+                <th>Hết hạn</th>
+                <th>Thiết bị</th>
+                <th>Ghi chú</th>
+                <th class="th-actions">Thao tác</th>
+              </tr>
+            </thead>
+            <tbody id="keysTbody">
+              <!-- rows rendered by JS -->
+            </tbody>
+          </table>
+          <div class="empty-state" id="emptyState">
+            <div class="empty-icon" aria-hidden="true">
+              <svg width="28" height="28" viewBox="0 0 24 24" fill="none"><rect x="3" y="5" width="18" height="14" rx="3.5" stroke="currentColor" stroke-width="1.5"/><path d="M8 10h5M8 14h3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+            </div>
+            <p class="empty-title">Chưa có key nào</p>
+            <p class="empty-desc">Tạo key đầu tiên bằng biểu mẫu bên trên.</p>
+          </div>
+        </div>
+        <div class="table-footer">
+          <p class="table-count" id="tableCount">0 key</p>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <p><span class="footer-brand">WebKey</span> &middot; Lưu trữ cục bộ tại <code>data/keys.json</code></p>
+      <p class="footer-note">Dữ liệu được lưu trên máy chạy server.</p>
+    </footer>
+  </div>
+
+  <!-- Edit / Extend Modal -->
+  <div class="modal-overlay" id="modalOverlay" aria-hidden="true">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+      <div class="modal-head">
+        <div>
+          <p class="panel-kicker" id="modalKicker">Chỉnh sửa</p>
+          <h2 class="modal-title" id="modalTitle">Cập nhật key</h2>
+        </div>
+        <button type="button" class="icon-btn modal-close" id="modalClose" aria-label="Đóng">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="M6 6l12 12M18 6 6 18" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+        </button>
+      </div>
+      <div class="modal-body" id="modalBody">
+        <!-- dynamic -->
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast container -->
+  <div class="toast-wrap" id="toastWrap" aria-live="polite" aria-atomic="true"></div>
+
+  <script src="/app.js"></script>
+</body>
+</html>
