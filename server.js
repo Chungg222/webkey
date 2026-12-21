@@ -17,7 +17,12 @@ const ALLOWED_ORIGINS = new Set(
     .map((s) => s.trim())
     .filter(Boolean)
 );
-const VERSION = '1.1.0';
+const VERSION = '1.2.0';
+const LICENSE_PRODUCT = process.env.LICENSE_PRODUCT || 'pr-surf-ext';
+const LICENSE_TOKEN_TTL_SEC = Math.max(300, Number(process.env.LICENSE_TOKEN_TTL_SEC) || 20 * 60); // short-lived token (20m)
+const LICENSE_SIGNING_KEY_FILE = process.env.LICENSE_SIGNING_KEY_FILE
+  ? path.resolve(process.env.LICENSE_SIGNING_KEY_FILE)
+  : path.join(DATA_DIR, 'license_signing_ed25519.json');
 
 app.disable('x-powered-by');
 // Altare/reverse proxy provides one trusted hop; use X-Forwarded-For for rate limits.
@@ -53,9 +58,10 @@ app.use((req, res, next) => {
 // ALLOWED_ORIGINS is explicitly configured.
 app.use((req, res, next) => {
   const origin = req.headers.origin;
+  const isPublicLicense = req.path === '/api/verify' || req.path === '/api/license/public-key';
   const isVerify = req.path === '/api/verify';
   const allowed =
-    !!origin && (ALLOWED_ORIGINS.has(origin) || (isVerify && ALLOWED_ORIGINS.size === 0));
+    !!origin && (ALLOWED_ORIGINS.has(origin) || (isPublicLicense && ALLOWED_ORIGINS.size === 0));
 
   if (allowed) {
     res.setHeader('Access-Control-Allow-Origin', origin);
@@ -69,7 +75,7 @@ app.use((req, res, next) => {
   }
 
   if (req.method === 'OPTIONS') {
-    if (!allowed) return res.status(403).json({ ok: false, error: 'Origin không được phép' });
+    if (!allowed) return res.status(403).json({ ok: false, error: 'Origin khĂ´ng Ä‘Æ°á»£c phĂ©p' });
     return res.status(204).end();
   }
   next();
@@ -103,7 +109,7 @@ function rateLimiter(prefix, windowMs, max) {
 
     if (bucket.count > max) {
       res.setHeader('Retry-After', String(Math.ceil((bucket.reset - now) / 1000)));
-      return res.status(429).json({ ok: false, error: 'Quá nhiều yêu cầu. Vui lòng thử lại sau.' });
+      return res.status(429).json({ ok: false, error: 'QuĂ¡ nhiá»u yĂªu cáº§u. Vui lĂ²ng thá»­ láº¡i sau.' });
     }
     next();
   };
@@ -117,6 +123,86 @@ app.use('/api', (req, res, next) => {
   apiLimiter(req, res, next);
 });
 app.use('/api/verify', verifyLimiter);
+
+// ---------- License signing (Ed25519) ----------
+// Signs /api/verify responses so the extension can reject forged "valid" replies.
+// Key is generated once and stored in DATA_DIR (persisted by Altare data folder).
+let licenseSigning = null;
+
+function b64urlEncode(buf) {
+  return Buffer.from(buf).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
+}
+function b64urlDecode(str) {
+  const b64 = String(str || '').replace(/-/g, '+').replace(/_/g, '/');
+  const pad = b64.length % 4 ? '='.repeat(4 - b64.length % 4) : '';
+  return Buffer.from(b64 + pad, 'base64');
+}
+function canonicalJson(value) {
+  if (value === null || typeof value !== 'object') return JSON.stringify(value);
+  if (Array.isArray(value)) return '[' + value.map(canonicalJson).join(',') + ']';
+  const keys = Object.keys(value).sort();
+  return '{' + keys.map((k) => JSON.stringify(k) + ':' + canonicalJson(value[k])).join(',') + '}';
+}
+
+function loadOrCreateLicenseSigner() {
+  if (licenseSigning) return licenseSigning;
+  ensureStore();
+  if (fs.existsSync(LICENSE_SIGNING_KEY_FILE)) {
+    const raw = JSON.parse(fs.readFileSync(LICENSE_SIGNING_KEY_FILE, 'utf8'));
+    const publicKey = crypto.createPublicKey({ key: b64urlDecode(raw.publicKeyDerB64), format: 'der', type: 'spki' });
+    const privateKey = crypto.createPrivateKey({ key: b64urlDecode(raw.privateKeyDerB64), format: 'der', type: 'pkcs8' });
+    licenseSigning = { publicKey, privateKey, publicKeyDerB64: raw.publicKeyDerB64 };
+    return licenseSigning;
+  }
+  const { publicKey, privateKey } = crypto.generateKeyPairSync('ed25519');
+  const publicKeyDerB64 = b64urlEncode(publicKey.export({ format: 'der', type: 'spki' }));
+  const privateKeyDerB64 = b64urlEncode(privateKey.export({ format: 'der', type: 'pkcs8' }));
+  const payload = {
+    alg: 'Ed25519',
+    createdAt: nowISO(),
+    publicKeyDerB64,
+    privateKeyDerB64,
+  };
+  fs.writeFileSync(LICENSE_SIGNING_KEY_FILE, JSON.stringify(payload, null, 2), { encoding: 'utf8', mode: 0o600 });
+  try { fs.chmodSync(LICENSE_SIGNING_KEY_FILE, 0o600); } catch {}
+  licenseSigning = { publicKey, privateKey, publicKeyDerB64 };
+  return licenseSigning;
+}
+
+function getLicensePublicKeyB64() {
+  return loadOrCreateLicenseSigner().publicKeyDerB64;
+}
+
+function signLicensePayload(payload) {
+  const signer = loadOrCreateLicenseSigner();
+  const message = Buffer.from(canonicalJson(payload));
+  const sig = crypto.sign(null, message, signer.privateKey); // Ed25519
+  return b64urlEncode(sig);
+}
+
+function makeLicenseToken(record, device, product) {
+  const iat = Math.floor(Date.now() / 1000);
+  const expLimit = record.expiresAt ? Math.floor(new Date(record.expiresAt).getTime() / 1000) : (iat + LICENSE_TOKEN_TTL_SEC);
+  const exp = Math.min(iat + LICENSE_TOKEN_TTL_SEC, expLimit);
+  const payload = {
+    v: 1,
+    alg: 'Ed25519',
+    product: product || LICENSE_PRODUCT,
+    kid: b64urlEncode(crypto.createHash('sha256').update(getLicensePublicKeyB64()).digest()).slice(0, 16),
+    iat,
+    exp,
+    keyId: record.id,
+    key: String(record.key || '').toUpperCase(),
+    plan: record.plan,
+    status: 'active',
+    expiresAt: record.expiresAt || null,
+    isPermanent: !record.expiresAt,
+    maxDevices: record.maxDevices,
+    deviceCount: Array.isArray(record.devices) ? record.devices.length : 0,
+    deviceId: device.id,
+  };
+  return { payload, sig: signLicensePayload(payload) };
+}
 
 // ---------- Storage ----------
 function ensureStore() {
@@ -267,7 +353,7 @@ function requireAdmin(req, res, next) {
   const fail = adminFailures.get(ip);
   if (fail && fail.reset > now && fail.count >= ADMIN_FAIL_MAX) {
     res.setHeader('Retry-After', String(Math.ceil((fail.reset - now) / 1000)));
-    return res.status(429).json({ ok: false, error: 'Quá nhiều lần thử ADMIN_KEY. Thử lại sau.' });
+    return res.status(429).json({ ok: false, error: 'QuĂ¡ nhiá»u láº§n thá»­ ADMIN_KEY. Thá»­ láº¡i sau.' });
   }
 
   // Header only: query strings leak via logs, history and Referer.
@@ -281,7 +367,7 @@ function requireAdmin(req, res, next) {
   nextFail.count += 1;
   adminFailures.set(ip, nextFail);
 
-  return res.status(401).json({ ok: false, error: 'Unauthorized: cần ADMIN_KEY để quản lý key.' });
+  return res.status(401).json({ ok: false, error: 'Unauthorized: cáº§n ADMIN_KEY Ä‘á»ƒ quáº£n lĂ½ key.' });
 }
 
 // ---------- Routes ----------
@@ -291,6 +377,11 @@ app.get('/api/config', (req, res) => {
 
 app.get('/api/health', (req, res) => {
   res.json({ ok: true, time: new Date().toISOString(), version: VERSION });
+});
+
+app.get('/api/license/public-key', (req, res) => {
+  // Public key used by the extension to verify signed license tokens.
+  res.json({ ok: true, alg: 'Ed25519', product: LICENSE_PRODUCT, publicKey: getLicensePublicKeyB64() });
 });
 
 app.get('/api/keys', requireAdmin, (req, res) => {
@@ -313,7 +404,7 @@ app.get('/api/keys', requireAdmin, (req, res) => {
 
 app.post('/api/keys', requireAdmin, (req, res) => {
   if (req.body.plan !== undefined && !isValidPlan(req.body.plan)) {
-    return res.status(400).json({ ok: false, error: 'Hạng key không hợp lệ' });
+    return res.status(400).json({ ok: false, error: 'Háº¡ng key khĂ´ng há»£p lá»‡' });
   }
   const plan = normalizePlan(req.body.plan);
   const maxDevices = validateMaxDevices(req.body.maxDevices ?? 1);
@@ -322,17 +413,17 @@ app.post('/api/keys', requireAdmin, (req, res) => {
   const customKey = sanitizeCustomKey(req.body.customKey);
 
   if (Number.isNaN(durationDays)) {
-    return res.status(400).json({ ok: false, error: 'Số ngày không hợp lệ' });
+    return res.status(400).json({ ok: false, error: 'Sá»‘ ngĂ y khĂ´ng há»£p lá»‡' });
   }
   if (customKey === null) {
-    return res.status(400).json({ ok: false, error: 'Key tùy chỉnh không hợp lệ' });
+    return res.status(400).json({ ok: false, error: 'Key tĂ¹y chá»‰nh khĂ´ng há»£p lá»‡' });
   }
 
   const keys = loadKeys();
   let keyStr = customKey;
   if (keyStr) {
     if (keys.some((k) => String(k.key).toUpperCase() === keyStr)) {
-      return res.status(400).json({ ok: false, error: 'Key đã tồn tại' });
+      return res.status(400).json({ ok: false, error: 'Key Ä‘Ă£ tá»“n táº¡i' });
     }
   } else {
     do {
@@ -364,11 +455,11 @@ app.post('/api/keys', requireAdmin, (req, res) => {
 app.put('/api/keys/:id', requireAdmin, (req, res) => {
   const keys = loadKeys();
   const record = findKey(keys, req.params.id);
-  if (!record) return res.status(404).json({ ok: false, error: 'Không tìm thấy key' });
+  if (!record) return res.status(404).json({ ok: false, error: 'KhĂ´ng tĂ¬m tháº¥y key' });
 
   if (req.body.plan !== undefined) {
     if (!isValidPlan(req.body.plan)) {
-      return res.status(400).json({ ok: false, error: 'Hạng key không hợp lệ' });
+      return res.status(400).json({ ok: false, error: 'Háº¡ng key khĂ´ng há»£p lá»‡' });
     }
     record.plan = normalizePlan(req.body.plan);
   }
@@ -381,7 +472,7 @@ app.put('/api/keys/:id', requireAdmin, (req, res) => {
       record.expiresAt = null;
     } else {
       const d = parseDateWithinRange(req.body.expiresAt);
-      if (!d) return res.status(400).json({ ok: false, error: 'Ngày hết hạn không hợp lệ' });
+      if (!d) return res.status(400).json({ ok: false, error: 'NgĂ y háº¿t háº¡n khĂ´ng há»£p lá»‡' });
       record.expiresAt = d.toISOString();
     }
   }
@@ -393,7 +484,7 @@ app.put('/api/keys/:id', requireAdmin, (req, res) => {
 app.post('/api/keys/:id/extend', requireAdmin, (req, res) => {
   const keys = loadKeys();
   const record = findKey(keys, req.params.id);
-  if (!record) return res.status(404).json({ ok: false, error: 'Không tìm thấy key' });
+  if (!record) return res.status(404).json({ ok: false, error: 'KhĂ´ng tĂ¬m tháº¥y key' });
 
   const { days, permanent } = req.body || {};
   if (permanent === true) {
@@ -405,7 +496,7 @@ app.post('/api/keys/:id/extend', requireAdmin, (req, res) => {
 
   const n = parsePositiveDays(days);
   if (Number.isNaN(n)) {
-    return res.status(400).json({ ok: false, error: 'Số ngày gia hạn không hợp lệ' });
+    return res.status(400).json({ ok: false, error: 'Sá»‘ ngĂ y gia háº¡n khĂ´ng há»£p lá»‡' });
   }
 
   const base = record.expiresAt && new Date(record.expiresAt).getTime() > Date.now()
@@ -420,7 +511,7 @@ app.post('/api/keys/:id/extend', requireAdmin, (req, res) => {
 app.post('/api/keys/:id/reset-devices', requireAdmin, (req, res) => {
   const keys = loadKeys();
   const record = findKey(keys, req.params.id);
-  if (!record) return res.status(404).json({ ok: false, error: 'Không tìm thấy key' });
+  if (!record) return res.status(404).json({ ok: false, error: 'KhĂ´ng tĂ¬m tháº¥y key' });
   record.devices = [];
   saveKeys(keys);
   res.json({ ok: true, key: decorate(record) });
@@ -429,7 +520,7 @@ app.post('/api/keys/:id/reset-devices', requireAdmin, (req, res) => {
 app.delete('/api/keys/:id', requireAdmin, (req, res) => {
   const keys = loadKeys();
   const idx = keys.findIndex((k) => k.id === req.params.id);
-  if (idx === -1) return res.status(404).json({ ok: false, error: 'Không tìm thấy key' });
+  if (idx === -1) return res.status(404).json({ ok: false, error: 'KhĂ´ng tĂ¬m tháº¥y key' });
   const [removed] = keys.splice(idx, 1);
   saveKeys(keys);
   res.json({ ok: true, removed: decorate(removed) });
@@ -439,6 +530,7 @@ app.post('/api/verify', (req, res) => {
   const keyInput = cleanText(req.body.key).trim().toUpperCase();
   const deviceId = sanitizeDeviceId(req.body.deviceId);
   const deviceName = sanitizeDeviceName(req.body.deviceName);
+  const product = cleanText(req.body.product).trim().slice(0, 64) || LICENSE_PRODUCT;
 
   if (!keyInput || keyInput.length > 64 || !/^[A-Z0-9-]{4,64}$/.test(keyInput)) {
     return res.status(400).json({ ok: false, error: 'Key không hợp lệ' });
@@ -481,6 +573,10 @@ app.post('/api/verify', (req, res) => {
   record.lastUsedAt = nowISO();
   saveKeys(keys);
 
+  // Signed token for client-side verification (Ed25519). The extension must
+  // verify this signature with /api/license/public-key before unlocking.
+  const token = makeLicenseToken(Object.assign({}, record), device, product);
+
   res.json({
     ok: true,
     valid: true,
@@ -492,9 +588,15 @@ app.post('/api/verify', (req, res) => {
     deviceCount: record.devices.length,
     device,
     key: record.key,
+    license: {
+      alg: 'Ed25519',
+      product,
+      token: token.payload,
+      sig: token.sig,
+      publicKey: getLicensePublicKeyB64(),
+    },
   });
 });
-
 app.get('/api/stats', requireAdmin, (req, res) => {
   const keys = loadKeys().map(decorate);
   const stats = {
@@ -518,11 +620,11 @@ app.use((err, req, res, next) => {
   if (res.headersSent) return next(err);
   const status = err && (err.status === 400 || err.type === 'entity.parse.failed') ? 400 : 500;
   if (status === 500) console.error('[webkey]', err && err.message ? err.message : err);
-  res.status(status).json({ ok: false, error: status === 400 ? 'Dữ liệu không hợp lệ' : 'Có lỗi xảy ra' });
+  res.status(status).json({ ok: false, error: status === 400 ? 'Dá»¯ liá»‡u khĂ´ng há»£p lá»‡' : 'CĂ³ lá»—i xáº£y ra' });
 });
 
 app.listen(PORT, HOST, () => {
-  console.log(`WebKey đang chạy tại http://${HOST === '0.0.0.0' ? 'localhost' : HOST}:${PORT}`);
-  if (ADMIN_KEY) console.log('ADMIN_KEY đang bật: chỉ chấp nhận header x-admin-key cho API quản lý.');
-  if (ALLOWED_ORIGINS.size) console.log('CORS được phép cho: ' + Array.from(ALLOWED_ORIGINS).join(', '));
+  console.log(`WebKey Ä‘ang cháº¡y táº¡i http://${HOST === '0.0.0.0' ? 'localhost' : HOST}:${PORT}`);
+  if (ADMIN_KEY) console.log('ADMIN_KEY Ä‘ang báº­t: chá»‰ cháº¥p nháº­n header x-admin-key cho API quáº£n lĂ½.');
+  if (ALLOWED_ORIGINS.size) console.log('CORS Ä‘Æ°á»£c phĂ©p cho: ' + Array.from(ALLOWED_ORIGINS).join(', '));
 });
