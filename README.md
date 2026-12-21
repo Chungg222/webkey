@@ -1,10 +1,10 @@
-# WebKey
+﻿# WebKey
 
-Web quản lý & xác thực key (Plus/Pro) chạy bằng Node.js + Express, lưu dữ liệu cục bộ tại `data/keys.json`. Giao diện tiếng Việt theo phong cách 3D glass/neon, có hiệu ứng mượt và hỗ trợ `prefers-reduced-motion`.
+Web quản lý & xác thực key (Plus/Pro) chạy bằng Node.js + Express, lưu dữ liệu cục bộ tại `data/keys.json`. Giao diện tiếng Việt phong cách dark glass (tối giản, glass surface), có hiệu ứng reveal/tilt nhẹ và hỗ trợ `prefers-reduced-motion`.
 
 ## Tính năng
 
-- Giao diện quản trị 3D: nền grid perspective, orb chuyển động, glass panel, neon, thẻ key 3D, tilt theo con trỏ, reveal khi cuộn, ripple nút bấm
+- Giao diện quản trị dark glass: hero, thẻ thống kê, bảng key, modal chỉnh sửa/gia hạn
 - Tạo key Plus / Pro, có thể nhập key tùy chỉnh
 - Chọn thời hạn: 7/30/90/180/365 ngày, tùy chỉnh số ngày hoặc **vĩnh viễn**
 - Gia hạn key (cộng dồn ngày) hoặc chuyển sang vĩnh viễn
@@ -14,7 +14,7 @@ Web quản lý & xác thực key (Plus/Pro) chạy bằng Node.js + Express, lư
 - Xóa key
 - Lọc theo hạng, trạng thái và tìm kiếm theo key/ghi chú
 - API xác thực cho app/client: `POST /api/verify`
-- Bảo vệ trang quản trị bằng `ADMIN_KEY`; API `/api/verify` luôn public
+- Khi bật `ADMIN_KEY`: **bắt buộc nhập ADMIN_KEY** khi vào web (không có "Để sau"), khóa chỉ xác thực trong phiên và không lưu trên trình duyệt
 
 ## Chạy local (Windows)
 
@@ -39,6 +39,7 @@ npm run dev
 | `HOST` | `0.0.0.0` | Địa chỉ bind |
 | `ADMIN_KEY` | *(trống)* | Nếu đặt, các API quản lý (`/api/keys*`, `/api/stats`) yêu cầu header `x-admin-key`. API `/api/verify` vẫn public |
 | `DATA_DIR` | `./data` | Thư mục chứa `keys.json` |
+| `ALLOWED_ORIGINS` | *(trống)* | Danh sách origin CORS cho phép (phân tách dấu phẩy), dùng khi cần gọi admin API từ origin khác |
 
 Ví dụ (PowerShell):
 
@@ -48,7 +49,7 @@ $env:PORT="3000"
 npm start
 ```
 
-> Khi bật `ADMIN_KEY`, mở web và bấm nút **"Khóa admin"** ở góc phải trên để nhập key. Key được lưu trong `localStorage` của trình duyệt với tên `webkey_admin_key`.
+> Khi bật `ADMIN_KEY`, web sẽ hiện cửa sổ khóa và yêu cầu nhập đúng ADMIN_KEY trước khi dùng trang quản trị. Khóa admin chỉ gửi qua header `x-admin-key` (không gửi qua query string).
 
 ## API
 
@@ -114,9 +115,10 @@ Kết quả mong đợi: `{"ok":true,...}`.
 ## Ghi chú bảo mật khi public
 
 - **Bật `ADMIN_KEY`** trước khi public; nếu không, bất kỳ ai có link cũng có thể tạo/xóa key.
+- Khi bật `ADMIN_KEY`, web buộc nhập khóa trước khi vào bảng quản trị; khóa chỉ giữ trong phiên trình duyệt hiện tại.
+- API quản lý chỉ nhận admin key qua header `x-admin-key`; có rate limit cho API và giới hạn thử sai ADMIN_KEY.
 - Không commit `data/keys.json` hay `.env` lên GitHub (đã có trong `.gitignore`).
 - Sao lưu `data/keys.json` định kỳ.
-- Nếu cần nhiều admin / audit log / rate limit / chống brute-force, nên nâng cấp thêm DB + auth + logging.
 
 ## Cấu trúc
 
@@ -125,7 +127,7 @@ webkey/
   server.js                         # API + static server
   public/
     index.html                      # Giao diện
-    styles.css                      # Theme 3D glass/neon
+    styles.css                      # Theme dark glass
     app.js                          # Logic frontend + hiệu ứng
   data/
     keys.json                       # Dữ liệu key (tự tạo khi chạy)

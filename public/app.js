@@ -12,10 +12,9 @@
   let currentStatusFilter = 'all';
   let searchQuery = '';
   let activeModalKeyId = null;
-  let adminKey = localStorage.getItem('webkey_admin_key') || '';
+  // ADMIN_KEY is session-only: never persisted in localStorage/sessionStorage.
+  let adminKey = '';
   let adminRequired = false;
-  let adminAutoPrompted = false;
-  let adminDismissed = false;
 
   // ---------- Elements ----------
   const serverStatusEl = document.getElementById('serverStatus');
@@ -24,11 +23,10 @@
   const adminKeyBtnText = document.getElementById('adminKeyBtnText');
   const adminOverlay = document.getElementById('adminOverlay');
   const adminKeyInput = document.getElementById('adminKeyInput');
-  const adminRemember = document.getElementById('adminRemember');
   const adminModalDesc = document.getElementById('adminModalDesc');
+  const adminModalError = document.getElementById('adminModalError');
   const adminSaveBtn = document.getElementById('adminSaveBtn');
-  const adminSkipBtn = document.getElementById('adminSkipBtn');
-  const adminModalClose = document.getElementById('adminModalClose');
+  const appRoot = document.querySelector('.app');
 
   const statTotal = document.getElementById('statTotal');
   const statActive = document.getElementById('statActive');
@@ -279,9 +277,18 @@
       const data = await api('/api/config', { method: 'GET', headers: {} });
       adminRequired = !!data.adminRequired;
       syncAdminUi();
-      maybeAutoPromptAdmin();
+      if (adminRequired && !adminKey) {
+        openAdminModal('Website này yêu cầu ADMIN_KEY. Nhập khóa hợp lệ để tiếp tục.');
+      }
+      return data;
     } catch (e) {
-      // ignore; server might be older
+      serverStatusEl.textContent = 'Mất kết nối';
+      liveDot.classList.add('offline');
+      liveDot.classList.remove('online');
+      if (adminRequired || !adminKey) {
+        openAdminModal('Không kết nối được máy chủ. Kiểm tra kết nối rồi thử lại.');
+      }
+      return null;
     }
   }
 
@@ -289,37 +296,32 @@
     if (!adminKeyBtn) return;
     const has = !!adminKey;
     adminKeyBtn.classList.toggle('active', has);
-    adminKeyBtnText.textContent = has ? 'Đã đặt khóa' : 'Khóa admin';
+    adminKeyBtnText.textContent = has ? 'Đã mở khóa' : 'Khóa admin';
     adminKeyBtn.title = adminRequired
-      ? (has ? 'Server yêu cầu ADMIN_KEY (đã lưu trên trình duyệt này). Bấm để đổi/xóa.' : 'Server yêu cầu ADMIN_KEY. Bấm để nhập.')
-      : (has ? 'Đã lưu khóa admin trên trình duyệt này. Bấm để đổi/xóa.' : 'Đặt khóa admin (chỉ cần khi server bật ADMIN_KEY).');
+      ? (has ? 'ADMIN_KEY đã được xác nhận trong phiên này. Bấm để nhập lại.' : 'Server yêu cầu ADMIN_KEY. Bấm để nhập.')
+      : 'Server chưa bật ADMIN_KEY.';
   }
 
-  function sessionGet(key) {
-    try { return sessionStorage.getItem(key); } catch (e) { return null; }
-  }
-
-  function sessionSet(key, value) {
-    try { sessionStorage.setItem(key, value); } catch (e) { /* storage may be blocked */ }
-  }
-
-  function markAdminPrompted() {
-    adminAutoPrompted = true;
-  }
-
-  function dismissAdminPrompt() {
-    adminDismissed = true;
-    sessionSet('webkey_admin_prompted', '1');
+  function setAdminError(msg) {
+    if (!adminModalError) return;
+    const text = String(msg || '').trim();
+    adminModalError.textContent = text;
+    adminModalError.hidden = !text;
   }
 
   function openAdminModal(reason) {
     if (!adminOverlay) return;
     if (modalOverlay && modalOverlay.classList.contains('show')) closeModal();
-    adminModalDesc.textContent = reason || 'Server đang bật ADMIN_KEY. Nhập khóa để quản lý key.';
+    adminModalDesc.textContent = reason || 'Website này yêu cầu ADMIN_KEY. Nhập khóa hợp lệ để tiếp tục.';
     adminKeyInput.value = adminKey;
+    setAdminError('');
     adminOverlay.classList.add('show');
     adminOverlay.setAttribute('aria-hidden', 'false');
     document.body.style.overflow = 'hidden';
+    if (adminRequired) {
+      document.body.classList.add('admin-locked');
+      if (appRoot) appRoot.setAttribute('inert', '');
+    }
     setTimeout(function () {
       adminKeyInput.focus();
       adminKeyInput.select();
@@ -328,40 +330,74 @@
 
   function closeAdminModal() {
     if (!adminOverlay) return;
+    if (adminRequired && !adminKey) {
+      openAdminModal('Cần nhập đúng ADMIN_KEY để tiếp tục.');
+      return;
+    }
     adminOverlay.classList.remove('show');
     adminOverlay.setAttribute('aria-hidden', 'true');
+    document.body.classList.remove('admin-locked');
+    if (appRoot) appRoot.removeAttribute('inert');
     if (!modalOverlay || !modalOverlay.classList.contains('show')) {
       document.body.style.overflow = '';
     }
+    setAdminError('');
     if (adminKeyBtn) adminKeyBtn.focus();
   }
 
-  function maybeAutoPromptAdmin() {
-    if (adminDismissed || adminAutoPrompted || !adminRequired || adminKey) return;
-    markAdminPrompted();
-    openAdminModal('Server đang bật ADMIN_KEY. Nhập khóa để quản lý key.');
-  }
-
-  function handleAdminUnauthorized() {
-    if (adminDismissed || adminAutoPrompted) return;
-    if (adminOverlay && adminOverlay.classList.contains('show')) return;
-    markAdminPrompted();
-    openAdminModal(adminKey
-      ? 'Khóa admin đã lưu không đúng hoặc đã thay đổi. Nhập lại ADMIN_KEY.'
-      : 'Server yêu cầu ADMIN_KEY để quản lý key.');
+  function handleAdminUnauthorized(message) {
+    adminKey = '';
+    syncAdminUi();
+    openAdminModal(message || (adminRequired
+      ? 'ADMIN_KEY không đúng hoặc phiên chưa được xác thực. Vui lòng nhập lại.'
+      : 'Server yêu cầu ADMIN_KEY để quản lý key.'));
   }
 
   async function saveAdminKey() {
-    const value = adminKeyInput.value.trim();
+    const value = String(adminKeyInput.value || '').trim();
+    if (!value) {
+      setAdminError('Vui lòng nhập ADMIN_KEY.');
+      adminKeyInput.focus();
+      return;
+    }
+
+    const previous = adminKey;
     adminKey = value;
-    if (adminRemember.checked && value) localStorage.setItem('webkey_admin_key', value);
-    else localStorage.removeItem('webkey_admin_key');
-    dismissAdminPrompt();
-    syncAdminUi();
-    closeAdminModal();
-    toast(value ? 'Đã lưu khóa admin.' : 'Đã xóa khóa admin.', 'success');
-    await loadKeys();
-    await loadStats();
+    if (adminSaveBtn) {
+      adminSaveBtn.disabled = true;
+      adminSaveBtn.textContent = 'Đang kiểm tra...';
+    }
+
+    try {
+      await api('/api/stats', { method: 'GET', headers: {} });
+      syncAdminUi();
+      adminOverlay.classList.remove('show');
+      adminOverlay.setAttribute('aria-hidden', 'true');
+      document.body.classList.remove('admin-locked');
+      if (appRoot) appRoot.removeAttribute('inert');
+      if (!modalOverlay || !modalOverlay.classList.contains('show')) {
+        document.body.style.overflow = '';
+      }
+      setAdminError('');
+      toast(adminRequired ? 'Đã xác thực ADMIN_KEY.' : 'Đã lưu khóa admin cho phiên này.', 'success');
+      await loadKeys();
+    } catch (e) {
+      adminKey = previous;
+      syncAdminUi();
+      const msg = (e && e.status === 401)
+        ? 'ADMIN_KEY không đúng. Vui lòng thử lại.'
+        : (e && e.status === 429)
+          ? (e.message || 'Quá nhiều lần thử. Vui lòng thử lại sau.')
+          : (e && e.message ? e.message : 'Không thể xác thực ADMIN_KEY.');
+      setAdminError(msg);
+      adminKeyInput.focus();
+      adminKeyInput.select();
+    } finally {
+      if (adminSaveBtn) {
+        adminSaveBtn.disabled = false;
+        adminSaveBtn.textContent = 'Xác nhận & mở khóa';
+      }
+    }
   }
 
   function setFeedback(msg, isError) {
@@ -751,7 +787,11 @@
   document.addEventListener('keydown', function (e) {
     if (e.key !== 'Escape') return;
     if (adminOverlay && adminOverlay.classList.contains('show')) {
-      dismissAdminPrompt();
+      if (adminRequired && !adminKey) {
+        setAdminError('Cần nhập đúng ADMIN_KEY để tiếp tục.');
+        adminKeyInput.focus();
+        return;
+      }
       closeAdminModal();
       return;
     }
@@ -955,27 +995,21 @@
   }
 
   // ---------- Init ----------
-  function init() {
-    adminAutoPrompted = sessionGet('webkey_admin_prompted') === '1';
-
+  async function init() {
     if (adminKeyBtn) adminKeyBtn.addEventListener('click', function () {
-      adminDismissed = false;
-      openAdminModal();
+      openAdminModal(adminRequired
+        ? 'Nhập ADMIN_KEY để tiếp tục quản lý key.'
+        : 'Nhập ADMIN_KEY nếu server yêu cầu xác thực.');
     });
     if (adminSaveBtn) adminSaveBtn.addEventListener('click', saveAdminKey);
-    if (adminSkipBtn) adminSkipBtn.addEventListener('click', function () {
-      dismissAdminPrompt();
-      closeAdminModal();
-    });
-    if (adminModalClose) adminModalClose.addEventListener('click', function () {
-      dismissAdminPrompt();
-      closeAdminModal();
-    });
     if (adminOverlay) adminOverlay.addEventListener('click', function (e) {
-      if (e.target === adminOverlay) {
-        dismissAdminPrompt();
-        closeAdminModal();
+      if (e.target !== adminOverlay) return;
+      if (adminRequired && !adminKey) {
+        setAdminError('Cần nhập đúng ADMIN_KEY để tiếp tục.');
+        adminKeyInput.focus();
+        return;
       }
+      closeAdminModal();
     });
     if (adminKeyInput) adminKeyInput.addEventListener('keydown', function (e) {
       if (e.key === 'Enter') {
@@ -992,10 +1026,20 @@
 
     verifyDeviceIdInput.value = 'DEV-' + Math.random().toString(36).slice(2, 8).toUpperCase();
 
-    loadConfig();
-    loadKeys();
+    const cfg = await loadConfig();
+    if (!cfg) {
+      // loadConfig already surfaced the connection issue.
+      return;
+    }
+    if (adminRequired && !adminKey) {
+      // Mandatory gate is already shown by loadConfig(); avoid unauthorized noise.
+      return;
+    }
+    await loadKeys();
 
     setInterval(function () {
+      // Avoid noisy unauthorized polling while locked.
+      if (adminRequired && !adminKey) return;
       loadStats();
       renderKeys();
     }, 60000);
