@@ -55,11 +55,13 @@
       return;
     }
 
-    const provider = config.providers.find(({ id }) => id === session.provider);
     byId('progressLabel').textContent = `${plan.label} · Đã hoàn tất ${session.completed}/${plan.links} link`;
-    byId('progressHint').textContent = `Mở link trong tab hiện tại và làm theo hướng dẫn trên ${provider.label} để quay lại WebKey.`;
     progressBar.max = plan.links;
     progressBar.value = session.completed;
+    const provider = config.providers.find(({ id }) => id === session.provider);
+    byId('progressHint').textContent = session.completed === plan.links
+      ? 'Đã hoàn tất các bước. WebKey đang cấp key.'
+      : `Thực hiện từng bước trên ${provider.label} trong cùng tab. WebKey sẽ tự động mở link tiếp theo.`;
     if (session.link) {
       openLink.href = session.link;
       openLink.textContent = `Mở link ${session.completed + 1}/${plan.links} →`;
@@ -156,15 +158,23 @@
       }
       session = config.session;
       render();
-      const invalid = new URLSearchParams(location.search).has('invalid');
+      const params = new URLSearchParams(location.search);
+      const invalid = params.has('invalid');
+      const next = params.get('next') === '1';
+      if (invalid || next) history.replaceState(null, '', '/getkey');
       if (invalid) {
-        history.replaceState(null, '', '/getkey');
         showStatus('Link quay về không còn hiệu lực. Hãy kiểm tra tiến độ hoặc chọn lại gói.', true);
         if (session && !session.link && !session.key) retryLink.hidden = false;
-      } else if (session && !session.link && !session.key) {
+        return;
+      }
+      if (session && !session.link && !session.key) {
         await advance();
       } else {
         showStatus('');
+      }
+      if (next && session?.completed > 0 && session.link) {
+        showStatus('Đang mở link tiếp theo…');
+        location.assign(session.link);
       }
     } catch {
       showStatus('Không tải được trang nhận key. Vui lòng tải lại trang.', true);

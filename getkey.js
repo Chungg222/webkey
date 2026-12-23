@@ -60,7 +60,7 @@ function registerGetKey(app, { rateLimiter, issueKey, adminConfigured }) {
     });
   }
   // Layma documents URL shortening, but provides no signed completion event.
-  const allowUnverifiedRedirects = process.env.GETKEY_ALLOW_UNVERIFIED_REDIRECTS === 'true';
+  const allowUnverifiedRedirects = (process.env.GETKEY_ALLOW_UNVERIFIED_REDIRECTS ?? 'true') === 'true';
   const enabled = Boolean(origin && providers.size && adminConfigured && allowUnverifiedRedirects);
   const publicProviders = Array.from(providers, ([id, { label }]) => ({ id, label }));
   const sessions = new Map();
@@ -118,7 +118,8 @@ function registerGetKey(app, { rateLimiter, issueKey, adminConfigured }) {
     }
     session.completed += 1;
     session.step = null;
-    res.redirect(303, '/getkey');
+    const hasNextStep = session.completed < GETKEY_PLANS[session.plan].links;
+    res.redirect(303, hasNextStep ? '/getkey?next=1' : '/getkey');
   });
 
   app.get('/api/getkey', (req, res) => {
