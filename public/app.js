@@ -32,8 +32,9 @@
   const statActive = document.getElementById('statActive');
   const statPlus = document.getElementById('statPlus');
   const statPro = document.getElementById('statPro');
-  const statEls = [statTotal, statActive, statPlus, statPro];
-  const statPrev = [0, 0, 0, 0];
+  const statSieuCapVipPro = document.getElementById('statSieuCapVipPro');
+  const statPrev = [0, 0, 0, 0, 0];
+  const planLabels = { plus: 'Plus', pro: 'Pro', sieucapvippro: 'Siêu cấp VIP Pro' };
 
   const createForm = document.getElementById('createForm');
   const durationSelect = document.getElementById('durationSelect');
@@ -119,7 +120,7 @@
   }
 
   function planLabel(plan) {
-    return plan === 'pro' ? 'Pro' : 'Plus';
+    return Object.hasOwn(planLabels, plan) ? planLabels[plan] : planLabels.plus;
   }
 
   function statusLabel(status) {
@@ -132,7 +133,7 @@
   }
 
   function badgePlan(plan) {
-    const p = plan === 'pro' ? 'pro' : 'plus';
+    const p = Object.hasOwn(planLabels, plan) ? plan : 'plus';
     return '<span class="badge badge-' + p + '">' + planLabel(p).toUpperCase() + '</span>';
   }
 
@@ -419,6 +420,7 @@
       animateStat(statActive, 1, s.active ?? 0);
       animateStat(statPlus, 2, s.plus ?? 0);
       animateStat(statPro, 3, s.pro ?? 0);
+      animateStat(statSieuCapVipPro, 4, s.sieucapvippro ?? 0);
       serverStatusEl.textContent = 'Đang hoạt động';
       liveDot.classList.add('online');
       liveDot.classList.remove('offline');
@@ -902,8 +904,9 @@
       +       '<span class="field-label">Hạng</span>'
       +       '<div class="select-wrap">'
       +         '<select id="editPlan" class="input">'
-      +           '<option value="plus"' + (record.plan === 'plus' ? ' selected' : '') + '>Plus</option>'
-      +           '<option value="pro"' + (record.plan === 'pro' ? ' selected' : '') + '>Pro</option>'
+      +           Object.entries(planLabels).map(function ([plan, label]) {
+                    return '<option value="' + plan + '"' + (record.plan === plan ? ' selected' : '') + '>' + label + '</option>';
+                  }).join('')
       +         '</select>'
       +       '</div>'
       +     '</label>'

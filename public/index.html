@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>WebKey - Quản lý & Xác thực Key</title>
-  <meta name="description" content="Hệ thống quản lý và xác thực key Plus/Pro: tạo key, gia hạn, giới hạn thiết bị, thu hồi." />
+  <meta name="description" content="Quản lý và xác thực key Plus, Pro, Siêu cấp VIP Pro: tạo key, gia hạn, giới hạn thiết bị, thu hồi." />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Be+Vietnam+Pro:wght@400;500;600;700&amp;family=IBM+Plex+Mono:wght@400;500&amp;display=swap" rel="stylesheet" />
@@ -33,6 +33,7 @@
         </div>
       </div>
       <div class="header-right">
+        <a href="/getkey" class="admin-key-btn getkey-nav">Nhận key</a>
         <button type="button" class="admin-key-btn" id="adminKeyBtn" title="Đặt khóa admin (nếu server bật ADMIN_KEY)">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true" style="vertical-align:-2px"><rect x="5" y="10" width="14" height="10" rx="2.2" stroke="currentColor" stroke-width="1.6"/><path d="M8 10V7a4 4 0 118 0v3" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
           <span id="adminKeyBtnText">Khóa admin</span>
@@ -49,7 +50,7 @@
         <div class="hero-copy">
           <p class="eyebrow">REAL-TIME LICENSE STUDIO</p>
           <h1 class="hero-title">Quản lý key<br /><span class="hero-accent">trong lớp kính.</span></h1>
-          <p class="hero-sub">Tạo key Plus/Pro, đặt thời hạn hoặc vĩnh viễn, giới hạn thiết bị và xác thực API. Gọn, rõ ràng, kiểm soát tập trung.</p>
+          <p class="hero-sub">Tạo key Plus, Pro hoặc Siêu cấp VIP Pro, đặt thời hạn, giới hạn thiết bị và xác thực qua API.</p>
         </div>
         <div class="hero-visual" data-tilt aria-hidden="true">
           <span class="orbit orbit-1"></span>
@@ -108,6 +109,15 @@
             <p class="stat-value" id="statPro">0</p>
           </div>
         </div>
+        <div class="stat-card" data-tilt>
+          <div class="stat-icon stat-icon-sieucapvippro">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3.5 20 9l-8 11.5L4 9l8-5.5ZM4 9h16" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>
+          </div>
+          <div class="stat-body">
+            <p class="stat-label">Siêu cấp VIP Pro</p>
+            <p class="stat-value" id="statSieuCapVipPro">0</p>
+          </div>
+        </div>
       </section>
 
       <div class="workspace">
@@ -149,6 +159,19 @@
                     </span>
                     <span class="plan-name">Pro</span>
                     <span class="plan-note">Gói nâng cao, đầy đủ tính năng.</span>
+                  </span>
+                </label>
+                <label class="plan-option">
+                  <input type="radio" name="plan" value="sieucapvippro" />
+                  <span class="plan-card plan-card-sieucapvippro">
+                    <span class="plan-top">
+                      <span class="plan-badge plan-badge-sieucapvippro">VIP PRO</span>
+                      <span class="plan-check" aria-hidden="true">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none"><path d="M6 12.5l4 4 8-9" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                      </span>
+                    </span>
+                    <span class="plan-name">Siêu cấp VIP Pro</span>
+                    <span class="plan-note">Hạng cao nhất.</span>
                   </span>
                 </label>
               </div>
@@ -266,6 +289,7 @@
               <button type="button" class="filter-tab active" data-plan-filter="all" role="tab" aria-selected="true">Tất cả</button>
               <button type="button" class="filter-tab" data-plan-filter="plus" role="tab" aria-selected="false">Plus</button>
               <button type="button" class="filter-tab" data-plan-filter="pro" role="tab" aria-selected="false">Pro</button>
+              <button type="button" class="filter-tab" data-plan-filter="sieucapvippro" role="tab" aria-selected="false">Siêu cấp VIP Pro</button>
             </div>
             <div class="select-wrap select-wrap-sm">
               <select id="statusFilter" class="input input-sm" aria-label="Lọc theo trạng thái">

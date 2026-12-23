@@ -1,0 +1,7 @@
+/.env
+/.env.*
+!/.env.example
+/data/*
+!/data/.gitkeep
+/CMS quản lý người dùng.html
+/CMS quản lý người dùng_files/

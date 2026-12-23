@@ -1,11 +1,11 @@
 ﻿# WebKey
 
-Web quản lý & xác thực key (Plus/Pro) chạy bằng Node.js + Express, lưu dữ liệu cục bộ tại `data/keys.json`. Giao diện tiếng Việt phong cách dark glass (tối giản, glass surface), có hiệu ứng reveal/tilt nhẹ và hỗ trợ `prefers-reduced-motion`.
+Web quản lý & xác thực key Plus, Pro và Siêu cấp VIP Pro chạy bằng Node.js + Express, lưu dữ liệu cục bộ tại `data/keys.json`. Giao diện tiếng Việt phong cách dark glass (tối giản, glass surface), có hiệu ứng reveal/tilt nhẹ và hỗ trợ `prefers-reduced-motion`.
 
 ## Tính năng
 
 - Giao diện quản trị dark glass: hero, thẻ thống kê, bảng key, modal chỉnh sửa/gia hạn
-- Tạo key Plus / Pro, có thể nhập key tùy chỉnh
+- Tạo key Plus, Pro hoặc Siêu cấp VIP Pro, có thể nhập key tùy chỉnh
 - Chọn thời hạn: 7/30/90/180/365 ngày, tùy chỉnh số ngày hoặc **vĩnh viễn**
 - Gia hạn key (cộng dồn ngày) hoặc chuyển sang vĩnh viễn
 - Giới hạn số thiết bị (`maxDevices`) cho mỗi key
@@ -53,6 +53,28 @@ npm start
 
 ## API
 
+### Trang nhận key công khai (`/getkey`)
+
+Khách truy cập `/getkey` để chọn nền tảng vượt link và gói key. Hiện có `layma.net`; nền tảng đã chọn được giữ trong suốt lượt nhận key. Bảng quản trị vẫn sử dụng `ADMIN_KEY`; trang nhận key không yêu cầu khóa quản trị.
+
+| Gói | Số link | Thiết bị tối đa | Hạn từ khi cấp |
+|---|---:|---:|---:|
+| Plus | 1 | 1 | 1 ngày |
+| Pro | 2 | 3 | 1 ngày |
+| Siêu cấp VIP Pro (`sieucapvippro`) | 4 | 5 | 2 ngày |
+
+Để bật trên Altare, đặt `ADMIN_KEY`, giữ nguyên Data folder `/data` và cấu hình các biến sau:
+
+| Biến | Giá trị |
+|---|---|
+| `LAYMA_API_TOKEN` | Token mới từ mục Developer API của Layma. Chỉ đặt trên máy chủ. |
+| `GETKEY_BASE_URL` | `https://cetustech-webkey.go.altare.global` (chỉ origin, không thêm `/getkey`) |
+| `GETKEY_ALLOW_UNVERIFIED_REDIRECTS` | Mặc định tắt. Đặt `true` nếu chấp nhận cấp key dựa trên lượt quay về cùng phiên trong khi Layma chưa có xác nhận độc lập. |
+
+WebKey gọi `https://api.layma.net/quicklink` để tạo link với địa chỉ quay về riêng cho từng bước. Người dùng cần hoàn tất luồng trong cùng trình duyệt trong vòng 45 phút. Tiến độ đang thực hiện sẽ mất nếu app khởi động lại; key đã cấp được lưu trong cùng `keys.json` với key tạo thủ công.
+
+Tài liệu Layma chỉ mô tả API tạo link rút gọn. Mã quay về một lần ghi nhận tiến độ trong WebKey, nhưng không xác nhận lượt vượt với Layma. Nếu cần xác thực bắt buộc từ nhà cung cấp, giữ tính năng tắt cho đến khi có API xác nhận hoặc webhook có chữ ký. WebKey cũng giới hạn số yêu cầu theo IP và toàn tiến trình, kể cả khi thay đổi IP.
+
 ### Xác thực key (cho app/client)
 
 `POST /api/verify`
@@ -65,7 +87,7 @@ npm start
 }
 ```
 
-Phản hồi hợp lệ trả về `valid: true`, hạng (`plus/pro`), hạn dùng, số thiết bị. Nếu vượt giới hạn thiết bị sẽ trả lỗi.
+Phản hồi hợp lệ trả về `valid: true`, hạng (`plus`, `pro` hoặc `sieucapvippro`), hạn dùng và số thiết bị. Nếu vượt giới hạn thiết bị sẽ trả lỗi.
 
 ### Quản lý (cần `x-admin-key` nếu bật `ADMIN_KEY`)
 

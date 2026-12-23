@@ -10,7 +10,8 @@ ENV DATA_DIR=/data
 COPY package*.json ./
 RUN npm install --omit=dev
 
-COPY . .
+COPY server.js getkey.js ./
+COPY public/ ./public/
 
 # Persistent data folder for keys.json (use this as "Data folder" on Altare Docker Apps)
 VOLUME ["/data"]

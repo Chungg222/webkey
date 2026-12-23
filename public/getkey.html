@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Nhận key — WebKey</title>
+  <meta name="description" content="Chọn nền tảng vượt link và nhận key Plus, Pro hoặc Siêu cấp VIP Pro." />
+  <link rel="stylesheet" href="/styles.css" />
+  <script src="/getkey.js" defer></script>
+</head>
+<body>
+  <div class="app getkey-app">
+    <header class="site-header">
+      <p class="brand-name">WebKey</p>
+      <a class="btn btn-ghost btn-sm" href="/">Trang quản trị</a>
+    </header>
+    <main class="panel getkey-panel">
+      <p class="panel-kicker">WebKey · Get Key</p>
+      <h1 class="hero-title">Nhận key</h1>
+      <p class="panel-desc">Chọn nền tảng và gói key. Sau khi hoàn tất tất cả link, key sẽ tự hiển thị tại đây.</p>
+
+      <form id="getkeyForm" hidden>
+        <label class="field">
+          <span class="field-label">Nền tảng vượt link</span>
+          <span class="select-wrap">
+            <select class="input" id="getkeyProvider" required>
+              <option value="">Chọn nền tảng</option>
+            </select>
+          </span>
+        </label>
+        <div class="getkey-plans" id="plans"></div>
+      </form>
+
+      <section class="getkey-progress" id="progress" aria-labelledby="progressLabel" hidden>
+        <h2 class="panel-title" id="progressLabel"></h2>
+        <progress id="progressBar" aria-labelledby="progressLabel"></progress>
+        <p class="panel-desc" id="progressHint"></p>
+        <a class="btn btn-primary" id="openLink" rel="noreferrer" hidden></a>
+        <button class="btn btn-secondary" id="retryLink" type="button" hidden>Thử lại</button>
+      </section>
+
+      <section class="getkey-progress" id="result" aria-labelledby="resultLabel" hidden>
+        <h2 class="panel-title" id="resultLabel">Key của bạn</h2>
+        <label class="field">
+          <span class="field-label">Mã key</span>
+          <input class="input input-mono" id="issuedKey" type="text" readonly />
+        </label>
+        <p class="plan-note" id="keyDetails"></p>
+        <div class="form-actions">
+          <button class="btn btn-primary" id="copyKey" type="button">Sao chép key</button>
+          <button class="btn btn-ghost" id="newKey" type="button">Chọn gói khác hoặc nhận key mới</button>
+        </div>
+      </section>
+
+      <p class="getkey-status" id="getkeyStatus" role="status">Đang tải trang nhận key…</p>
+      <noscript>Hãy bật JavaScript để nhận key.</noscript>
+    </main>
+  </div>
+</body>
+</html>

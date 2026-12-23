@@ -2,6 +2,7 @@ const express = require('express');
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const { GETKEY_PLANS, registerGetKey } = require('./getkey');
 
 const app = express();
 const PORT = Number(process.env.PORT) || 3000;
@@ -60,8 +61,9 @@ app.use((req, res, next) => {
   const origin = req.headers.origin;
   const isPublicLicense = req.path === '/api/verify' || req.path === '/api/license/public-key';
   const isVerify = req.path === '/api/verify';
+  const isGetKey = /^\/api\/getkey(?:\/|$)/i.test(req.path);
   const allowed =
-    !!origin && (ALLOWED_ORIGINS.has(origin) || (isPublicLicense && ALLOWED_ORIGINS.size === 0));
+    !isGetKey && !!origin && (ALLOWED_ORIGINS.has(origin) || (isPublicLicense && ALLOWED_ORIGINS.size === 0));
 
   if (allowed) {
     res.setHeader('Access-Control-Allow-Origin', origin);
@@ -86,23 +88,29 @@ app.use(express.static(path.join(__dirname, 'public'), { index: false }));
 
 // ---------- Rate limiting (in-memory, per process) ----------
 const rateBuckets = new Map();
+const MAX_RATE_BUCKETS = 10000;
+
+setInterval(() => {
+  const now = Date.now();
+  for (const [key, bucket] of rateBuckets) {
+    if (bucket.reset <= now) rateBuckets.delete(key);
+  }
+}, 60000).unref();
 
 function clientIp(req) {
   return String(req.ip || req.socket.remoteAddress || 'unknown').slice(0, 100);
 }
 
-function rateLimiter(prefix, windowMs, max) {
+function rateLimiter(prefix, windowMs, max, { global = false } = {}) {
   return function (req, res, next) {
     const now = Date.now();
-    const key = prefix + ':' + clientIp(req);
-
-    if (rateBuckets.size > 5000) {
-      for (const [k, v] of rateBuckets) {
-        if (v.reset <= now) rateBuckets.delete(k);
-      }
-    }
+    const key = global ? prefix : prefix + ':' + clientIp(req);
 
     let bucket = rateBuckets.get(key);
+    if (!bucket && rateBuckets.size >= MAX_RATE_BUCKETS) {
+      res.setHeader('Retry-After', '60');
+      return res.status(429).json({ ok: false, error: 'Quá nhiều yêu cầu. Vui lòng thử lại sau.' });
+    }
     if (!bucket || bucket.reset <= now) bucket = { count: 0, reset: now + windowMs };
     bucket.count += 1;
     rateBuckets.set(key, bucket);
@@ -214,13 +222,9 @@ function ensureStore() {
 
 function loadKeys() {
   ensureStore();
-  try {
-    const raw = fs.readFileSync(DATA_FILE, 'utf8');
-    const data = JSON.parse(raw);
-    return Array.isArray(data) ? data : [];
-  } catch {
-    return [];
-  }
+  const keys = JSON.parse(fs.readFileSync(DATA_FILE, 'utf8'));
+  if (!Array.isArray(keys)) throw new Error('Dữ liệu keys.json không hợp lệ.');
+  return keys;
 }
 
 function saveKeys(keys) {
@@ -236,10 +240,36 @@ function saveKeys(keys) {
 }
 
 function genKey(plan) {
-  const prefix = plan === 'pro' ? 'PRO' : 'PLUS';
+  const prefix = plan.toUpperCase();
   const rand = crypto.randomBytes(9).toString('base64url').toUpperCase().replace(/[^A-Z0-9]/g, 'X').slice(0, 12);
   const body = (rand + crypto.randomBytes(6).toString('hex').toUpperCase()).slice(0, 12);
   return `${prefix}-${body.slice(0, 4)}-${body.slice(4, 8)}-${body.slice(8, 12)}`;
+}
+
+function createKeyRecord(keys, { plan, maxDevices, note, durationDays, customKey }) {
+  let key = customKey;
+  if (!key) {
+    const existing = new Set(keys.map((record) => String(record.key).toUpperCase()));
+    do {
+      key = genKey(plan);
+    } while (existing.has(key));
+  }
+  const createdAt = nowISO();
+  const record = {
+    id: crypto.randomUUID(),
+    key,
+    plan,
+    note,
+    maxDevices,
+    devices: [],
+    createdAt,
+    expiresAt: durationDays === null ? null : addDays(createdAt, durationDays),
+    revoked: false,
+    lastUsedAt: null,
+  };
+  keys.push(record);
+  saveKeys(keys);
+  return record;
 }
 
 function nowISO() {
@@ -272,12 +302,13 @@ function findKey(keys, id) {
 }
 
 function normalizePlan(plan) {
-  return String(plan || '').toLowerCase().trim() === 'pro' ? 'pro' : 'plus';
+  const normalized = String(plan || '').toLowerCase().trim();
+  return Object.hasOwn(GETKEY_PLANS, normalized) ? normalized : 'plus';
 }
 
 function isValidPlan(plan) {
   const p = String(plan || '').toLowerCase().trim();
-  return p === 'plus' || p === 'pro';
+  return Object.hasOwn(GETKEY_PLANS, p);
 }
 
 function parseDurationDays(value) {
@@ -384,6 +415,17 @@ app.get('/api/license/public-key', (req, res) => {
   res.json({ ok: true, alg: 'Ed25519', product: LICENSE_PRODUCT, publicKey: getLicensePublicKeyB64() });
 });
 
+registerGetKey(app, {
+  rateLimiter,
+  adminConfigured: Boolean(ADMIN_KEY),
+  issueKey(plan, { maxDevices, days }) {
+    const record = createKeyRecord(loadKeys(), {
+      plan, maxDevices, durationDays: days, note: 'Cấp tự động qua Get Key',
+    });
+    return { key: record.key, expiresAt: record.expiresAt, maxDevices };
+  },
+});
+
 app.get('/api/keys', requireAdmin, (req, res) => {
   const { plan, status, q } = req.query;
   let keys = loadKeys().map(decorate);
@@ -420,35 +462,10 @@ app.post('/api/keys', requireAdmin, (req, res) => {
   }
 
   const keys = loadKeys();
-  let keyStr = customKey;
-  if (keyStr) {
-    if (keys.some((k) => String(k.key).toUpperCase() === keyStr)) {
-      return res.status(400).json({ ok: false, error: 'Key Ä‘Ă£ tá»“n táº¡i' });
-    }
-  } else {
-    do {
-      keyStr = genKey(plan);
-    } while (keys.some((k) => k.key === keyStr));
+  if (customKey && keys.some((k) => String(k.key).toUpperCase() === customKey)) {
+    return res.status(400).json({ ok: false, error: 'Key đã tồn tại' });
   }
-
-  const createdAt = nowISO();
-  const expiresAt = durationDays === null ? null : addDays(createdAt, durationDays);
-
-  const record = {
-    id: crypto.randomUUID(),
-    key: keyStr,
-    plan,
-    note,
-    maxDevices,
-    devices: [],
-    createdAt,
-    expiresAt,
-    revoked: false,
-    lastUsedAt: null,
-  };
-
-  keys.push(record);
-  saveKeys(keys);
+  const record = createKeyRecord(keys, { plan, maxDevices, note, durationDays, customKey });
   res.json({ ok: true, key: decorate(record) });
 });
 
@@ -606,6 +623,7 @@ app.get('/api/stats', requireAdmin, (req, res) => {
     revoked: keys.filter((k) => k.status === 'revoked').length,
     plus: keys.filter((k) => k.plan === 'plus').length,
     pro: keys.filter((k) => k.plan === 'pro').length,
+    sieucapvippro: keys.filter((k) => k.plan === 'sieucapvippro').length,
   };
   res.json({ ok: true, stats });
 });
