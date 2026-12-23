@@ -12,6 +12,8 @@ const GETKEY_PLANS = {
   sieucapvippro: { label: 'Siêu cấp VIP Pro', links: 4, maxDevices: 5, days: 2 },
 };
 
+class LinkProviderError extends Error {}
+
 function getOrigin(value) {
   if (!URL.canParse(value)) return null;
   const url = new URL(value);
@@ -26,23 +28,34 @@ function getOrigin(value) {
 async function shortenLaymaLink(apiToken, target) {
   const endpoint = new URL('https://api.layma.net/quicklink');
   endpoint.search = new URLSearchParams({ tokenUser: apiToken, format: 'json', url: target });
-  const response = await fetch(endpoint, { redirect: 'error', signal: AbortSignal.timeout(8000) });
-  if (!response.ok) throw new Error('Layma trả về lỗi.');
+  const response = await fetch(endpoint, {
+    headers: { Accept: 'application/json' },
+    redirect: 'error',
+    signal: AbortSignal.timeout(8000),
+  });
+  if (!response.ok) throw new LinkProviderError(`API trả HTTP ${response.status}.`);
+  if (!response.body) throw new LinkProviderError('API trả về phản hồi rỗng.');
   const chunks = [];
   let size = 0;
   for await (const chunk of response.body) {
     size += chunk.byteLength;
-    if (size > MAX_PROVIDER_RESPONSE) throw new Error('Phản hồi Layma quá lớn.');
+    if (size > MAX_PROVIDER_RESPONSE) throw new LinkProviderError('Phản hồi API quá lớn.');
     chunks.push(chunk);
   }
-  const data = JSON.parse(Buffer.concat(chunks, size).toString('utf8'));
-  if (data?.success !== true || typeof data.html !== 'string' || data.html.length > 2048) {
-    throw new Error('Layma trả về link không hợp lệ.');
+  let data;
+  try {
+    data = JSON.parse(new TextDecoder().decode(Buffer.concat(chunks, size)));
+  } catch {
+    throw new LinkProviderError('API trả về dữ liệu không phải JSON.');
   }
-  const url = new URL(data.html);
-  if (url.protocol !== 'https:' || url.port || url.username || url.password || url.pathname === '/' ||
+  if (data?.success === false) throw new LinkProviderError('API từ chối yêu cầu (success=false).');
+  if (data?.success !== true || typeof data.html !== 'string' || data.html.length > 2048) {
+    throw new LinkProviderError('Thiếu link rút gọn hợp lệ trong phản hồi API.');
+  }
+  const url = URL.canParse(data.html) ? new URL(data.html) : null;
+  if (!url || url.protocol !== 'https:' || url.port || url.username || url.password || url.pathname === '/' ||
       !['layma.net', 'www.layma.net'].includes(url.hostname)) {
-    throw new Error('Layma trả về link không hợp lệ.');
+    throw new LinkProviderError('Link rút gọn không thuộc địa chỉ Layma HTTPS hợp lệ.');
   }
   return url.href;
 }
@@ -196,9 +209,14 @@ function registerGetKey(app, { rateLimiter, issueKey, adminConfigured }) {
     try {
       const target = `${origin}/getkey/return/${token}`;
       session.step.link = await provider.shorten(target);
-    } catch {
+    } catch (error) {
       session.step = null;
-      return res.status(502).json({ error: `Chưa tạo được link ${provider.label}. Vui lòng thử lại.` });
+      let reason = 'Không kết nối được API hoặc không đọc được phản hồi.';
+      if (error instanceof LinkProviderError) reason = error.message;
+      else if (error?.name === 'TimeoutError') reason = 'API phản hồi quá thời gian chờ.';
+      console.warn(`[getkey] ${provider.label}: ${reason}`);
+      // Use a dependency error so the proxy can pass our JSON instead of a gateway error page.
+      return res.status(424).json({ error: `Chưa tạo được link ${provider.label}. Vui lòng thử lại.` });
     } finally {
       pendingLinks -= 1;
     }

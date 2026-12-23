@@ -23,10 +23,18 @@
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
     };
-    const response = await fetch(url, options);
-    const data = await response.json();
-    if (!response.ok) {
-      const error = new Error(data.error || 'Không thực hiện được yêu cầu.');
+    let response;
+    try {
+      response = await fetch(url, options);
+    } catch {
+      throw new Error('Không kết nối được WebKey. Vui lòng thử lại.');
+    }
+    const data = await response.json().catch(() => null);
+    if (!response.ok || !data || typeof data !== 'object' || Array.isArray(data)) {
+      const fallback = response.ok
+        ? 'WebKey trả về dữ liệu không hợp lệ. Vui lòng thử lại.'
+        : `WebKey chưa xử lý được yêu cầu (HTTP ${response.status}). Vui lòng thử lại.`;
+      const error = new Error(typeof data?.error === 'string' ? data.error : fallback);
       error.status = response.status;
       throw error;
     }
