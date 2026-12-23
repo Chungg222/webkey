@@ -15,6 +15,8 @@
   let config;
   let session;
   let startAgain = false;
+  let expiryTimer;
+  const timeoutMessage = 'Đã hết thời gian nhận key (timeout). Hãy chọn lại gói.';
 
   async function api(action, body) {
     const url = '/api/getkey' + action;
@@ -36,6 +38,7 @@
         : `WebKey chưa xử lý được yêu cầu (HTTP ${response.status}). Vui lòng thử lại.`;
       const error = new Error(typeof data?.error === 'string' ? data.error : fallback);
       error.status = response.status;
+      error.linkHidden = data?.linkHidden === true;
       throw error;
     }
     return data;
@@ -47,11 +50,40 @@
   }
 
   function openProviderLink() {
+    if (expireSession()) return;
     showStatus('Đang mở link vượt…');
     location.assign(session.link);
   }
 
+  function setSession(next) {
+    const now = Date.now();
+    session = next && {
+      ...next,
+      expires: now + next.remainingMs,
+      visibleUntil: next.link ? now + next.linkVisibleForMs : Infinity,
+    };
+    render();
+  }
+
+  function showPlanSelection() {
+    startAgain = true;
+    setSession(null);
+    issuedKey.value = '';
+    history.replaceState(null, '', '/getkey');
+  }
+
+  function expireSession() {
+    if (!session) return false;
+    const now = Date.now();
+    if (now < Math.min(session.expires, session.visibleUntil)) return false;
+    const expired = now >= session.expires;
+    showPlanSelection();
+    showStatus(expired ? timeoutMessage : 'Link đã ẩn sau 1 phút. Bạn có thể chọn gói mới hoặc tiếp tục link đã mở.', expired);
+    return true;
+  }
+
   function render() {
+    clearTimeout(expiryTimer);
     form.hidden = Boolean(session);
     progress.hidden = !session || Boolean(session.key);
     result.hidden = !session?.key;
@@ -59,6 +91,7 @@
     openLink.hidden = true;
     openLink.removeAttribute('href');
     if (!session) return;
+    expiryTimer = setTimeout(expireSession, Math.max(0, Math.min(session.expires, session.visibleUntil) - Date.now()));
 
     const plan = config.plans[session.plan];
     if (session.key) {
@@ -83,17 +116,20 @@
   }
 
   async function advance() {
+    if (!session || expireSession()) return;
+    const flow = session.id;
     retryLink.hidden = true;
     showStatus('Đang chuẩn bị bước tiếp theo…');
     try {
-      session = await api('/advance', {});
-      render();
+      const next = await api('/advance', { flow });
+      if (session?.id !== flow) return;
+      setSession(next);
       if (session.link) openProviderLink();
       else showStatus(session.key ? 'Đã cấp key thành công.' : '');
     } catch (error) {
-      if (error.status === 410) {
-        session = null;
-        render();
+      if (session?.id !== flow) return;
+      if (error.status === 410 || error.linkHidden) {
+        showPlanSelection();
       } else {
         retryLink.hidden = false;
       }
@@ -110,9 +146,9 @@
     fields.forEach((field) => { field.disabled = true; });
     showStatus('Đang bắt đầu phiên nhận key…');
     try {
-      session = await api('/start', { plan, provider: providerSelect.value, newSession: startAgain });
+      const next = await api('/start', { plan, provider: providerSelect.value, newSession: startAgain });
       startAgain = false;
-      render();
+      setSession(next);
       if (session.link) openProviderLink();
       else if (!session.key) await advance();
       else showStatus('');
@@ -124,16 +160,19 @@
   });
 
   retryLink.addEventListener('click', advance);
+  openLink.addEventListener('click', (event) => {
+    if (expireSession()) event.preventDefault();
+  });
+  window.addEventListener('pageshow', expireSession);
+  document.addEventListener('visibilitychange', expireSession);
   byId('newKey').addEventListener('click', () => {
-    startAgain = true;
-    session = null;
+    showPlanSelection();
     form.reset();
-    issuedKey.value = '';
-    render();
     showStatus('');
     providerSelect.focus();
   });
   byId('copyKey').addEventListener('click', async () => {
+    if (!session?.key || expireSession()) return;
     try {
       await navigator.clipboard.writeText(issuedKey.value);
       showStatus('Đã sao chép key.');
@@ -146,7 +185,9 @@
 
   async function init() {
     try {
-      config = await api('');
+      const params = new URLSearchParams(location.search);
+      const flow = params.get('flow');
+      config = await api(flow ? '?flow=' + encodeURIComponent(flow) : '');
       if (!config.enabled) {
         showStatus('Trang nhận key chưa được cấu hình. Vui lòng quay lại sau.', true);
         return;
@@ -164,19 +205,22 @@
         title.textContent = plan.label;
         const details = document.createElement('span');
         details.className = 'plan-note';
-        details.textContent = `${plan.links} link · ${plan.maxDevices} thiết bị · Hạn ${plan.days} ngày`;
+        details.textContent = `${plan.links} link · ${plan.maxDevices} thiết bị · Key ${plan.days} ngày · Nhận trong ${plan.minutes} phút`;
         const action = document.createElement('span');
         action.className = 'getkey-select';
         action.textContent = 'Chọn gói →';
         button.append(title, details, action);
         plans.appendChild(button);
       }
-      session = config.session;
-      render();
-      const params = new URLSearchParams(location.search);
       const invalid = params.has('invalid');
       const next = params.get('next') === '1';
-      if (invalid || next) history.replaceState(null, '', '/getkey');
+      if (params.has('timeout') || config.timedOut) {
+        showPlanSelection();
+        showStatus(timeoutMessage, true);
+        return;
+      }
+      if (invalid || next) history.replaceState(null, '', flow ? '/getkey?flow=' + encodeURIComponent(flow) : '/getkey');
+      setSession(config.session);
       if (invalid) {
         showStatus('Link quay về không còn hiệu lực. Hãy kiểm tra tiến độ hoặc chọn lại gói.', true);
         if (session && !session.link && !session.key) retryLink.hidden = false;

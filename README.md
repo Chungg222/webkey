@@ -71,7 +71,9 @@ Khách truy cập `/getkey` để chọn Azlink và gói key. Bảng quản tr�
 | `GETKEY_BASE_URL` | `https://cetustech-webkey.go.altare.global` (chỉ origin, không thêm `/getkey`) |
 | `GETKEY_ALLOW_UNVERIFIED_REDIRECTS` | Mặc định `true`: cấp key dựa trên lượt quay về cùng phiên. Đặt `false` để tắt cấp key tự động. |
 
-Máy chủ WebKey gọi `https://azlink.io/api` với `api`, `url` và `format=json`, rồi đưa `shortenedUrl` cho trình duyệt. Mỗi bước dùng một địa chỉ tạm một lần (`/getkey/return/<mã>`). WebKey tự mở link Azlink ngay khi tạo xong và tiếp tục các bước trong cùng tab. Sau bước cuối, trang hiện key để sao chép. Người dùng cần hoàn tất luồng trong cùng trình duyệt trong vòng 45 phút. Tiến độ đang thực hiện sẽ mất nếu app khởi động lại; key đã cấp vẫn được lưu trong `keys.json`.
+Máy chủ WebKey gọi `https://azlink.io/api` với `api`, `url` và `format=json`, rồi đưa `shortenedUrl` cho trình duyệt. WebKey tự mở từng link Azlink trong cùng tab. Nút mở mỗi link chỉ hiện tối đa **1 phút**; sau đó `/getkey` hiện lại phần chọn gói. Nếu đã mở link, người dùng vẫn tiếp tục được lượt cũ trong cùng trình duyệt dù đã bắt đầu lượt mới.
+
+Thời hạn cho cả lượt nhận key, tính từ lúc chọn gói: **Plus 20 phút, Pro 40 phút, Siêu cấp VIP Pro 60 phút**. Quay về hoặc yêu cầu cấp key sau thời hạn này sẽ báo timeout. Sau bước cuối hợp lệ, trang hiện key để sao chép. Tiến độ đang thực hiện sẽ mất nếu app khởi động lại; hạn và dữ liệu của key đã cấp vẫn được lưu trong `keys.json`.
 
 WebKey dựa trên mã quay về một lần gắn với phiên trình duyệt; API rút gọn Azlink không gửi xác nhận độc lập cho WebKey qua luồng này. WebKey giới hạn số yêu cầu theo IP và toàn tiến trình.
 
