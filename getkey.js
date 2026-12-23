@@ -6,6 +6,11 @@ const MAX_SESSIONS = 2000;
 const MAX_PENDING_LINKS = 12;
 const TOKEN_PATTERN = /^[A-Za-z0-9_-]{43}$/;
 const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
+const CONNECTION_ERRORS = new Set([
+  'ENOTFOUND', 'EAI_AGAIN', 'ECONNREFUSED', 'ECONNRESET',
+  'ETIMEDOUT', 'ENETUNREACH', 'EHOSTUNREACH', 'UND_ERR_CONNECT_TIMEOUT',
+  'CERT_HAS_EXPIRED', 'UNABLE_TO_VERIFY_LEAF_SIGNATURE',
+]);
 const GETKEY_PLANS = {
   plus: { label: 'Plus', links: 1, maxDevices: 1, days: 1 },
   pro: { label: 'Pro', links: 2, maxDevices: 3, days: 1 },
@@ -207,9 +212,12 @@ function registerGetKey(app, { rateLimiter, issueKey, adminConfigured }) {
       let reason = 'Không kết nối được API hoặc không đọc được phản hồi.';
       if (error instanceof LinkProviderError) reason = error.message;
       else if (error?.name === 'TimeoutError') reason = 'API phản hồi quá thời gian chờ.';
+      else if (CONNECTION_ERRORS.has(error?.cause?.code)) {
+        reason = `Lỗi kết nối từ máy chủ WebKey (${error.cause.code}).`;
+      }
       console.warn(`[getkey] ${provider.label}: ${reason}`);
       // Use a dependency error so the proxy can pass our JSON instead of a gateway error page.
-      return res.status(424).json({ error: `Chưa tạo được link ${provider.label}. Vui lòng thử lại.` });
+      return res.status(424).json({ error: `Chưa tạo được link ${provider.label}. ${reason}` });
     } finally {
       pendingLinks -= 1;
     }
