@@ -55,7 +55,7 @@ npm start
 
 ### Trang nhận key công khai (`/getkey`)
 
-Khách truy cập `/getkey` để chọn nền tảng vượt link và gói key. Hiện có `layma.net`; nền tảng đã chọn được giữ trong suốt lượt nhận key. Bảng quản trị vẫn sử dụng `ADMIN_KEY`; trang nhận key không yêu cầu khóa quản trị.
+Khách truy cập `/getkey` để chọn Azlink và gói key. Bảng quản trị vẫn sử dụng `ADMIN_KEY`; trang nhận key không yêu cầu khóa quản trị.
 
 | Gói | Số link | Thiết bị tối đa | Hạn từ khi cấp |
 |---|---:|---:|---:|
@@ -67,13 +67,13 @@ Khách truy cập `/getkey` để chọn nền tảng vượt link và gói key.
 
 | Biến | Giá trị |
 |---|---|
-| `LAYMA_API_TOKEN` | Token mới từ mục Developer API của Layma. Chỉ đặt trên máy chủ. |
+| `AZLINK_API_TOKEN` | Token trong mục **Quick Link** của tài khoản Azlink. Chỉ đặt trên máy chủ. |
 | `GETKEY_BASE_URL` | `https://cetustech-webkey.go.altare.global` (chỉ origin, không thêm `/getkey`) |
 | `GETKEY_ALLOW_UNVERIFIED_REDIRECTS` | Mặc định `true`: cấp key dựa trên lượt quay về cùng phiên. Đặt `false` để tắt cấp key tự động. |
 
-WebKey gọi chế độ **Liên kết nhanh** của `https://api.layma.net/quicklink` trên máy chủ và đọc địa chỉ chuyển hướng từ header `Location`. Mỗi bước dùng một địa chỉ tạm một lần (`/getkey/return/<mã>`); link dự phòng quay về `/getkey` mà không ghi nhận hoàn tất. WebKey tự mở link Layma đầu tiên ngay khi tạo xong và tự mở các link tiếp theo trong cùng tab. Sau bước cuối, trang hiện key để sao chép. Người dùng cần hoàn tất luồng trong cùng trình duyệt trong vòng 45 phút. Tiến độ đang thực hiện sẽ mất nếu app khởi động lại; key đã cấp được lưu trong cùng `keys.json` với key tạo thủ công.
+Máy chủ WebKey gọi `https://azlink.io/api` với `api`, `url` và `format=json`, rồi đưa `shortenedUrl` cho trình duyệt. Mỗi bước dùng một địa chỉ tạm một lần (`/getkey/return/<mã>`). WebKey tự mở link Azlink ngay khi tạo xong và tiếp tục các bước trong cùng tab. Sau bước cuối, trang hiện key để sao chép. Người dùng cần hoàn tất luồng trong cùng trình duyệt trong vòng 45 phút. Tiến độ đang thực hiện sẽ mất nếu app khởi động lại; key đã cấp vẫn được lưu trong `keys.json`.
 
-Tài liệu Layma chỉ mô tả API tạo link rút gọn. WebKey dựa trên mã quay về một lần gắn với phiên trình duyệt; Layma không gửi xác nhận độc lập cho WebKey qua luồng này. WebKey giới hạn số yêu cầu theo IP và toàn tiến trình.
+WebKey dựa trên mã quay về một lần gắn với phiên trình duyệt; API rút gọn Azlink không gửi xác nhận độc lập cho WebKey qua luồng này. WebKey giới hạn số yêu cầu theo IP và toàn tiến trình.
 
 ### Xác thực key (cho app/client)
 

@@ -4,8 +4,8 @@ const path = require('node:path');
 const SESSION_TTL = 45 * 60 * 1000;
 const MAX_SESSIONS = 2000;
 const MAX_PENDING_LINKS = 12;
+const MAX_PROVIDER_RESPONSE = 16 * 1024;
 const TOKEN_PATTERN = /^[A-Za-z0-9_-]{43}$/;
-const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
 const CONNECTION_ERRORS = new Set([
   'ENOTFOUND', 'EAI_AGAIN', 'ECONNREFUSED', 'ECONNRESET',
   'ETIMEDOUT', 'ENETUNREACH', 'EHOSTUNREACH', 'UND_ERR_CONNECT_TIMEOUT',
@@ -30,47 +30,62 @@ function getOrigin(value) {
   return null;
 }
 
-async function shortenLaymaLink(apiToken, target, fallback) {
-  const endpoint = new URL('https://api.layma.net/quicklink');
-  endpoint.search = new URLSearchParams({ tokenUser: apiToken, url: target, link_du_phong: fallback });
+async function shortenAzlink(apiToken, target) {
+  const endpoint = new URL('https://azlink.io/api');
+  endpoint.search = new URLSearchParams({ api: apiToken, url: target, format: 'json' });
   const response = await fetch(endpoint, {
+    headers: { Accept: 'application/json' },
     redirect: 'manual',
     signal: AbortSignal.timeout(8000),
   });
-  const location = response.headers.get('location');
-  // Only the Location header is needed. Never follow or forward the token-bearing request.
-  await response.body?.cancel();
-  if (!REDIRECT_STATUSES.has(response.status)) {
-    throw new LinkProviderError(`Liên kết nhanh trả HTTP ${response.status}, không có chuyển hướng.`);
+  if (!response.ok) {
+    await response.body?.cancel();
+    throw new LinkProviderError(`API trả HTTP ${response.status}.`);
   }
-  if (!location || location.length > 2048 || !URL.canParse(location, endpoint.origin)) {
-    throw new LinkProviderError('Liên kết nhanh không trả về địa chỉ chuyển hướng hợp lệ.');
+  if (!response.body) throw new LinkProviderError('API không trả về nội dung.');
+
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of response.body) {
+    size += chunk.byteLength;
+    if (size > MAX_PROVIDER_RESPONSE) throw new LinkProviderError('Phản hồi API quá lớn.');
+    chunks.push(chunk);
   }
-  const url = new URL(location, endpoint.origin);
-  if (url.protocol !== 'https:' || url.port || url.username || url.password || url.pathname === '/' ||
-      !['layma.net', 'www.layma.net'].includes(url.hostname)) {
-    throw new LinkProviderError('Địa chỉ chuyển hướng không phải link Layma HTTPS hợp lệ.');
+  let data;
+  try {
+    data = JSON.parse(new TextDecoder().decode(Buffer.concat(chunks, size)));
+  } catch {
+    throw new LinkProviderError('API không trả về JSON hợp lệ.');
   }
-  if (decodeURIComponent(url.href).includes(apiToken) ||
-      Array.from(url.searchParams.keys()).some((name) => name.toLowerCase() === 'tokenuser')) {
-    throw new LinkProviderError('Địa chỉ chuyển hướng chứa thông tin xác thực.');
+  if (data?.status === 'error') {
+    throw new LinkProviderError('Azlink từ chối yêu cầu. Hãy kiểm tra token và URL đích.');
   }
+  const shortLink = data?.shortenedUrl;
+  if (data?.status !== 'success' || typeof shortLink !== 'string' || shortLink.length > 512 || !URL.canParse(shortLink)) {
+    throw new LinkProviderError('API không trả về link rút gọn hợp lệ.');
+  }
+  const url = new URL(shortLink);
+  if (url.origin !== endpoint.origin || url.username || url.password || url.search || url.hash ||
+      !/^\/s\/[A-Za-z0-9_-]+\/?$/.test(url.pathname) || url.href.includes(apiToken)) {
+    throw new LinkProviderError('API trả về link không phải URL rút gọn Azlink hợp lệ.');
+  }
+
   return url.href;
 }
 
 function registerGetKey(app, { rateLimiter, issueKey, adminConfigured }) {
-  const apiToken = (process.env.LAYMA_API_TOKEN || '').trim();
+  const apiToken = (process.env.AZLINK_API_TOKEN || '').trim();
   const origin = getOrigin((process.env.GETKEY_BASE_URL || '').trim());
   const secureCookies = origin?.startsWith('https:') ?? false;
   const cookieName = secureCookies ? '__Host-webkey-getkey' : 'webkey_getkey';
   const providers = new Map();
   if (apiToken) {
-    providers.set('layma', {
-      label: 'layma.net',
-      shorten: (target) => shortenLaymaLink(apiToken, target, `${origin}/getkey`),
+    providers.set('azlink', {
+      label: 'Azlink',
+      shorten: (target) => shortenAzlink(apiToken, target),
     });
   }
-  // Layma documents URL shortening, but provides no signed completion event.
+  // Azlink's shortening API does not provide a signed completion event.
   const allowUnverifiedRedirects = (process.env.GETKEY_ALLOW_UNVERIFIED_REDIRECTS ?? 'true') === 'true';
   const enabled = Boolean(origin && providers.size && adminConfigured && allowUnverifiedRedirects);
   const publicProviders = Array.from(providers, ([id, { label }]) => ({ id, label }));
