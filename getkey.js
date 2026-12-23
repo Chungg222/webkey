@@ -4,8 +4,8 @@ const path = require('node:path');
 const SESSION_TTL = 45 * 60 * 1000;
 const MAX_SESSIONS = 2000;
 const MAX_PENDING_LINKS = 12;
-const MAX_PROVIDER_RESPONSE = 16 * 1024;
 const TOKEN_PATTERN = /^[A-Za-z0-9_-]{43}$/;
+const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
 const GETKEY_PLANS = {
   plus: { label: 'Plus', links: 1, maxDevices: 1, days: 1 },
   pro: { label: 'Pro', links: 2, maxDevices: 3, days: 1 },
@@ -25,37 +25,30 @@ function getOrigin(value) {
   return null;
 }
 
-async function shortenLaymaLink(apiToken, target) {
+async function shortenLaymaLink(apiToken, target, fallback) {
   const endpoint = new URL('https://api.layma.net/quicklink');
-  endpoint.search = new URLSearchParams({ tokenUser: apiToken, format: 'json', url: target });
+  endpoint.search = new URLSearchParams({ tokenUser: apiToken, url: target, link_du_phong: fallback });
   const response = await fetch(endpoint, {
-    headers: { Accept: 'application/json' },
-    redirect: 'error',
+    redirect: 'manual',
     signal: AbortSignal.timeout(8000),
   });
-  if (!response.ok) throw new LinkProviderError(`API trả HTTP ${response.status}.`);
-  if (!response.body) throw new LinkProviderError('API trả về phản hồi rỗng.');
-  const chunks = [];
-  let size = 0;
-  for await (const chunk of response.body) {
-    size += chunk.byteLength;
-    if (size > MAX_PROVIDER_RESPONSE) throw new LinkProviderError('Phản hồi API quá lớn.');
-    chunks.push(chunk);
+  const location = response.headers.get('location');
+  // Only the Location header is needed. Never follow or forward the token-bearing request.
+  await response.body?.cancel();
+  if (!REDIRECT_STATUSES.has(response.status)) {
+    throw new LinkProviderError(`Liên kết nhanh trả HTTP ${response.status}, không có chuyển hướng.`);
   }
-  let data;
-  try {
-    data = JSON.parse(new TextDecoder().decode(Buffer.concat(chunks, size)));
-  } catch {
-    throw new LinkProviderError('API trả về dữ liệu không phải JSON.');
+  if (!location || location.length > 2048 || !URL.canParse(location, endpoint.origin)) {
+    throw new LinkProviderError('Liên kết nhanh không trả về địa chỉ chuyển hướng hợp lệ.');
   }
-  if (data?.success === false) throw new LinkProviderError('API từ chối yêu cầu (success=false).');
-  if (data?.success !== true || typeof data.html !== 'string' || data.html.length > 2048) {
-    throw new LinkProviderError('Thiếu link rút gọn hợp lệ trong phản hồi API.');
-  }
-  const url = URL.canParse(data.html) ? new URL(data.html) : null;
-  if (!url || url.protocol !== 'https:' || url.port || url.username || url.password || url.pathname === '/' ||
+  const url = new URL(location, endpoint.origin);
+  if (url.protocol !== 'https:' || url.port || url.username || url.password || url.pathname === '/' ||
       !['layma.net', 'www.layma.net'].includes(url.hostname)) {
-    throw new LinkProviderError('Link rút gọn không thuộc địa chỉ Layma HTTPS hợp lệ.');
+    throw new LinkProviderError('Địa chỉ chuyển hướng không phải link Layma HTTPS hợp lệ.');
+  }
+  if (decodeURIComponent(url.href).includes(apiToken) ||
+      Array.from(url.searchParams.keys()).some((name) => name.toLowerCase() === 'tokenuser')) {
+    throw new LinkProviderError('Địa chỉ chuyển hướng chứa thông tin xác thực.');
   }
   return url.href;
 }
@@ -69,7 +62,7 @@ function registerGetKey(app, { rateLimiter, issueKey, adminConfigured }) {
   if (apiToken) {
     providers.set('layma', {
       label: 'layma.net',
-      shorten: (target) => shortenLaymaLink(apiToken, target),
+      shorten: (target) => shortenLaymaLink(apiToken, target, `${origin}/getkey`),
     });
   }
   // Layma documents URL shortening, but provides no signed completion event.

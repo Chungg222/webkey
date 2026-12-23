@@ -46,6 +46,11 @@
     status.classList.toggle('error', isError);
   }
 
+  function openProviderLink() {
+    showStatus('Đang mở link vượt…');
+    location.assign(session.link);
+  }
+
   function render() {
     form.hidden = Boolean(session);
     progress.hidden = !session || Boolean(session.key);
@@ -69,7 +74,7 @@
     const provider = config.providers.find(({ id }) => id === session.provider);
     byId('progressHint').textContent = session.completed === plan.links
       ? 'Đã hoàn tất các bước. WebKey đang cấp key.'
-      : `Thực hiện từng bước trên ${provider.label} trong cùng tab. WebKey sẽ tự động mở link tiếp theo.`;
+      : `WebKey tự động mở link trên ${provider.label}. Hãy hoàn tất từng bước trong cùng tab.`;
     if (session.link) {
       openLink.href = session.link;
       openLink.textContent = `Mở link ${session.completed + 1}/${plan.links} →`;
@@ -83,7 +88,8 @@
     try {
       session = await api('/advance', {});
       render();
-      showStatus(session.key ? 'Đã cấp key thành công.' : '');
+      if (session.link) openProviderLink();
+      else showStatus(session.key ? 'Đã cấp key thành công.' : '');
     } catch (error) {
       if (error.status === 410) {
         session = null;
@@ -107,7 +113,8 @@
       session = await api('/start', { plan, provider: providerSelect.value, newSession: startAgain });
       startAgain = false;
       render();
-      if (!session.key && !session.link) await advance();
+      if (session.link) openProviderLink();
+      else if (!session.key) await advance();
       else showStatus('');
     } catch (error) {
       showStatus(error.message, true);
@@ -177,12 +184,10 @@
       }
       if (session && !session.link && !session.key) {
         await advance();
+      } else if (next && session?.completed > 0 && session.link) {
+        openProviderLink();
       } else {
         showStatus('');
-      }
-      if (next && session?.completed > 0 && session.link) {
-        showStatus('Đang mở link tiếp theo…');
-        location.assign(session.link);
       }
     } catch {
       showStatus('Không tải được trang nhận key. Vui lòng tải lại trang.', true);

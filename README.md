@@ -71,7 +71,7 @@ Khách truy cập `/getkey` để chọn nền tảng vượt link và gói key.
 | `GETKEY_BASE_URL` | `https://cetustech-webkey.go.altare.global` (chỉ origin, không thêm `/getkey`) |
 | `GETKEY_ALLOW_UNVERIFIED_REDIRECTS` | Mặc định `true`: cấp key dựa trên lượt quay về cùng phiên. Đặt `false` để tắt cấp key tự động. |
 
-WebKey gọi `https://api.layma.net/quicklink` để rút gọn một địa chỉ tạm dùng một lần (`/getkey/return/<mã>`) cho từng bước. Người dùng mở link đầu tiên; khi quay về đúng phiên, WebKey tự mở link tiếp theo nếu còn bước, hoặc hiện key để sao chép sau bước cuối. Người dùng cần hoàn tất luồng trong cùng trình duyệt trong vòng 45 phút. Tiến độ đang thực hiện sẽ mất nếu app khởi động lại; key đã cấp được lưu trong cùng `keys.json` với key tạo thủ công.
+WebKey gọi chế độ **Liên kết nhanh** của `https://api.layma.net/quicklink` trên máy chủ và đọc địa chỉ chuyển hướng từ header `Location`. Mỗi bước dùng một địa chỉ tạm một lần (`/getkey/return/<mã>`); link dự phòng quay về `/getkey` mà không ghi nhận hoàn tất. WebKey tự mở link Layma đầu tiên ngay khi tạo xong và tự mở các link tiếp theo trong cùng tab. Sau bước cuối, trang hiện key để sao chép. Người dùng cần hoàn tất luồng trong cùng trình duyệt trong vòng 45 phút. Tiến độ đang thực hiện sẽ mất nếu app khởi động lại; key đã cấp được lưu trong cùng `keys.json` với key tạo thủ công.
 
 Tài liệu Layma chỉ mô tả API tạo link rút gọn. WebKey dựa trên mã quay về một lần gắn với phiên trình duyệt; Layma không gửi xác nhận độc lập cho WebKey qua luồng này. WebKey giới hạn số yêu cầu theo IP và toàn tiến trình.
 
