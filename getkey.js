@@ -92,9 +92,20 @@ async function shortenLink(provider, apiToken, target) {
     throw new LinkProviderError('API không trả về link rút gọn hợp lệ.');
   }
   const url = new URL(shortLink);
-  if (!provider.shortOrigins.includes(url.origin) || url.username || url.password || url.search || url.hash ||
-      !provider.shortPath.test(url.pathname) || url.href.includes(apiToken)) {
-    throw new LinkProviderError(`API trả về link không phải URL rút gọn ${provider.label} hợp lệ.`);
+  if (url.username || url.password || url.href.includes(apiToken)) {
+    throw new LinkProviderError('Link do API trả về chứa thông tin xác thực.');
+  }
+  if (url.protocol !== 'https:') {
+    throw new LinkProviderError('Link do API trả về không dùng HTTPS.');
+  }
+  if (!provider.shortOrigins.includes(url.origin)) {
+    throw new LinkProviderError(`Link do API trả về không thuộc tên miền rút gọn được phép của ${provider.label}.`);
+  }
+  if (url.search || url.hash) {
+    throw new LinkProviderError('Link do API trả về có tham số hoặc phần neo ngoài định dạng hỗ trợ.');
+  }
+  if (!provider.shortPath.test(url.pathname)) {
+    throw new LinkProviderError('Đường dẫn link do API trả về khác mẫu link rút gọn.');
   }
 
   return url.href;
