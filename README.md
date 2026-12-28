@@ -55,7 +55,7 @@ npm start
 
 ### Trang nhận key công khai (`/getkey`)
 
-Khách truy cập `/getkey` để chọn Azlink và gói key. Bảng quản trị vẫn sử dụng `ADMIN_KEY`; trang nhận key không yêu cầu khóa quản trị.
+Khách truy cập `/getkey` để chọn nền tảng đang bật (Azlink hoặc Link4m) và gói key. Bảng quản trị vẫn sử dụng `ADMIN_KEY`; trang nhận key không yêu cầu khóa quản trị.
 
 | Gói | Số link | Thiết bị tối đa | Hạn từ khi cấp |
 |---|---:|---:|---:|
@@ -68,14 +68,135 @@ Khách truy cập `/getkey` để chọn Azlink và gói key. Bảng quản tr�
 | Biến | Giá trị |
 |---|---|
 | `AZLINK_API_TOKEN` | Token trong mục **Quick Link** của tài khoản Azlink. Chỉ đặt trên máy chủ. |
+| `LINK4M_API_TOKEN` | Token trong mục **Tool → Developers API** của Link4m. Chỉ đặt trên máy chủ. |
 | `GETKEY_BASE_URL` | `https://cetustech-webkey.go.altare.global` (chỉ origin, không thêm `/getkey`) |
 | `GETKEY_ALLOW_UNVERIFIED_REDIRECTS` | Mặc định `true`: cấp key dựa trên lượt quay về cùng phiên. Đặt `false` để tắt cấp key tự động. |
 
-Máy chủ WebKey gọi `https://azlink.io/api` với `api`, `url` và `format=json`, rồi đưa `shortenedUrl` cho trình duyệt. WebKey tự mở từng link Azlink trong cùng tab. Nút mở mỗi link chỉ hiện tối đa **1 phút**; sau đó `/getkey` hiện lại phần chọn gói. Nếu đã mở link, người dùng vẫn tiếp tục được lượt cũ trong cùng trình duyệt dù đã bắt đầu lượt mới.
+Chỉ nền tảng có token cấu hình mới xuất hiện. Máy chủ gọi `https://azlink.io/api` (`api`, `url`, `format=json`) hoặc `https://link4m.co/api-shorten/v2` (`api`, `url`), rồi đưa `shortenedUrl` của nền tảng đã chọn cho trình duyệt. WebKey tự mở từng link trong cùng tab. Nút mở mỗi link chỉ hiện tối đa **1 phút**; sau đó `/getkey` hiện lại phần chọn gói. Nếu đã mở link, người dùng vẫn tiếp tục được lượt cũ trong cùng trình duyệt dù đã bắt đầu lượt mới.
 
 Thời hạn cho cả lượt nhận key, tính từ lúc chọn gói: **Plus 20 phút, Pro 40 phút, Siêu cấp VIP Pro 60 phút**. Quay về hoặc yêu cầu cấp key sau thời hạn này sẽ báo timeout. Sau bước cuối hợp lệ, trang hiện key để sao chép. Tiến độ đang thực hiện sẽ mất nếu app khởi động lại; hạn và dữ liệu của key đã cấp vẫn được lưu trong `keys.json`.
 
-WebKey dựa trên mã quay về một lần gắn với phiên trình duyệt; API rút gọn Azlink không gửi xác nhận độc lập cho WebKey qua luồng này. WebKey giới hạn số yêu cầu theo IP và toàn tiến trình.
+WebKey dựa trên mã quay về một lần gắn với phiên trình duyệt; API rút gọn không gửi xác nhận độc lập cho WebKey qua luồng này. WebKey giới hạn số yêu cầu theo IP và toàn tiến trình.
+
+### API nhận link cho bot Telegram
+
+Cả hai endpoint dùng HTTPS và header `Authorization: Bearer <GETKEY_BOT_TOKEN>`. Gọi từ VPS của bot; không cần cookie, `ADMIN_KEY` hay token Azlink.
+
+#### `GET /api/getkey/bot` — danh mục nền tảng và gói
+
+Không gửi body. Ví dụ phản hồi `200 OK`:
+
+```json
+{
+  "ok": true,
+  "enabled": true,
+  "providerCount": 2,
+  "providers": [{ "id": "azlink", "label": "Azlink" }, { "id": "link4m", "label": "Link4m" }],
+  "planCount": 3,
+  "plans": [
+    { "id": "plus", "label": "Plus", "linksRequired": 1, "maxDevices": 1, "keyDurationDays": 1, "sessionDurationMinutes": 20 },
+    { "id": "pro", "label": "Pro", "linksRequired": 2, "maxDevices": 3, "keyDurationDays": 1, "sessionDurationMinutes": 40 },
+    { "id": "sieucapvippro", "label": "Siêu cấp VIP Pro", "linksRequired": 4, "maxDevices": 5, "keyDurationDays": 2, "sessionDurationMinutes": 60 }
+  ]
+}
+```
+
+Bot dùng `providers` và `plans` để dựng nút, hiển thị `label` và gửi `id` khi tạo link. Các gói trong danh mục áp dụng cho mọi nền tảng được liệt kê. Khi thêm nền tảng vào WebKey, bot mẫu tự đọc danh sách mới, không cần sửa nút bấm. `providerCount` chỉ đếm nền tảng đang cung cấp link; nếu Get Key bị tắt hoặc chưa cấu hình nhà cung cấp, GET vẫn trả danh sách gói nhưng có `enabled: false`, `providerCount: 0` và `providers: []` (miễn là secret của bot đã được cấu hình).
+
+#### `POST /api/getkey/bot` — tạo link vượt đầu tiên
+
+Gửi header `Content-Type: application/json` và body:
+
+```json
+{
+  "provider": "azlink",
+  "plan": "pro",
+  "requestId": "tg:123456:987654"
+}
+```
+
+| Trường | Bắt buộc | Ý nghĩa |
+|---|---|---|
+| `provider` | Có | `providers[].id` từ danh mục, ví dụ `azlink` |
+| `plan` | Có | `plans[].id` từ danh mục, ví dụ `pro` |
+| `requestId` | Không | Mã chống tạo trùng, dài 1–80 ký tự gồm chữ, số, `:`, `_`, `-`. Nên dùng `tg:<bot_id>:<update_id>` |
+
+Ví dụ phản hồi `201 Created`:
+
+```json
+{
+  "ok": true,
+  "link": "https://azlink.io/s/abc123",
+  "provider": "azlink",
+  "providerLabel": "Azlink",
+  "plan": "pro",
+  "planLabel": "Pro",
+  "linksRequired": 2,
+  "maxDevices": 3,
+  "keyDurationDays": 1,
+  "sessionDurationMinutes": 40,
+  "expiresAt": "2026-12-24T12:40:00.000Z"
+}
+```
+
+`link` là link đầu tiên; bot không nhận mã key. `expiresAt` là hạn hoàn tất lượt nhận theo UTC; `keyDurationDays` chỉ bắt đầu tính sau khi WebKey cấp key. Gửi lại cùng `requestId`, nền tảng và gói khi lượt chưa dùng sẽ trả `200` với cùng link và thời hạn. Sau khi người dùng hoàn tất bước đầu, nhấn lệnh mới để tạo lượt khác.
+
+Khi lỗi, đọc trường `error` trong JSON. Ví dụ: `{"error":"Hạng key không hợp lệ."}`.
+
+| HTTP | Ý nghĩa |
+|---|---|
+| `400` | Nền tảng, gói, JSON hoặc `requestId` không hợp lệ |
+| `401` | Thiếu hoặc sai secret của bot |
+| `409` | Link đang được tạo, hoặc `requestId` đã dùng với đầu vào khác hay lượt đã hoàn tất link đầu tiên |
+| `410` | Lượt nhận vẫn còn trong bộ nhớ nhưng đã hết hạn |
+| `415` | POST thiếu `Content-Type: application/json` |
+| `424` | Nhà cung cấp không tạo được link; có thể thử lại sau |
+| `429` | Vượt giới hạn yêu cầu; chờ theo header `Retry-After` (giây) |
+| `503` | Chưa bật API/tính năng nhận key, hoặc máy chủ đang bận |
+
+Bot gửi link trong chat riêng bằng nút URL Telegram. Lượt nhận gắn với trình duyệt đầu tiên quay về qua link; người dùng tiếp tục các bước còn lại và nhận key trên WebKey. Nút mở link trên web vẫn theo quy tắc 1 phút, còn link gửi qua bot theo hạn 20/40/60 phút của lượt nhận. Không gửi link cá nhân vào nhóm hoặc chuyển tiếp cho người khác.
+
+#### Cấu hình bot trên VPS
+
+1. Tạo secret riêng bằng `openssl rand -hex 32`. Đặt giá trị này vào `GETKEY_BOT_TOKEN` trên Altare rồi redeploy WebKey. Giữ `GETKEY_BASE_URL`, `ADMIN_KEY` và token của các nền tảng đang dùng. Bot không cần các khóa này.
+2. Sao chép [`examples/telegram_getkey.py`](examples/telegram_getkey.py) vào thư mục dành cho bot trên VPS. Trong thư mục đó:
+
+   ```bash
+   python3 -m venv .venv
+   .venv/bin/pip install 'python-telegram-bot>=22,<23'
+   ```
+
+3. Đặt các biến sau trong môi trường chạy bot (nếu dùng file env, đặt quyền `600`):
+
+   ```dotenv
+   TELEGRAM_BOT_TOKEN=<token-cua-BotFather>
+   WEBKEY_BASE_URL=https://cetustech-webkey.go.altare.global
+   GETKEY_BOT_TOKEN=<secret-giong-tren-Altare>
+   ```
+
+   Ví dụ chạy bằng file `.env` trên VPS:
+
+   ```bash
+   chmod 600 .env
+   set -a
+   . ./.env
+   set +a
+   .venv/bin/python telegram_getkey.py
+   ```
+
+4. Nhắn riêng bot: gửi `/getkey link4m pro`, `/getkey azlink sieucapvippro`, hoặc `/start` rồi bấm **Get Key**. Nếu bot của bạn đang chạy, thêm các handler trong ví dụ vào tiến trình hiện có; không chạy thêm một tiến trình polling dùng cùng token Telegram. Khi chạy lâu dài bằng systemd, dùng `EnvironmentFile` và đặt `ExecStart` thành đường dẫn tuyệt đối tới `.venv/bin/python telegram_getkey.py`.
+
+Có thể kiểm tra WebKey từ VPS trước khi bật bot:
+
+```bash
+curl -sS "$WEBKEY_BASE_URL/api/getkey/bot" \
+  -H "Authorization: Bearer $GETKEY_BOT_TOKEN"
+
+curl -sS "$WEBKEY_BASE_URL/api/getkey/bot" \
+  -H "Authorization: Bearer $GETKEY_BOT_TOKEN" \
+  -H 'Content-Type: application/json' \
+  --data '{"provider":"azlink","plan":"pro","requestId":"test:pro:1"}'
+```
 
 ### Xác thực key (cho app/client)
 
