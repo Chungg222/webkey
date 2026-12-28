@@ -32,7 +32,6 @@ const LINK_PROVIDERS = [
       'https://link4m.co', 'https://www.link4m.co',
       'https://link4m.net', 'https://www.link4m.net',
     ],
-    shortPath: /^\/[A-Za-z0-9_-]+\/?$/,
   },
 ];
 const GETKEY_PLANS = {
@@ -96,20 +95,32 @@ async function shortenLink(provider, apiToken, target, shortOrigins) {
     throw new LinkProviderError('API không trả về link rút gọn hợp lệ.');
   }
   const url = new URL(shortLink);
-  if (url.username || url.password || url.href.includes(apiToken)) {
-    throw new LinkProviderError('Link do API trả về chứa thông tin xác thực.');
-  }
   if (url.protocol !== 'https:') {
     throw new LinkProviderError('Link do API trả về không dùng HTTPS.');
   }
-  if (!shortOrigins.includes(url.origin)) {
+  let decodedLink;
+  try {
+    decodedLink = decodeURIComponent(url.href);
+  } catch {
+    throw new LinkProviderError('Link do API trả về có mã hóa URL không hợp lệ.');
+  }
+  if (url.username || url.password || shortLink.includes(apiToken) ||
+      url.href.includes(apiToken) || decodedLink.includes(apiToken)) {
+    throw new LinkProviderError('Link do API trả về chứa thông tin xác thực.');
+  }
+  if (url.origin === new URL(target).origin) {
+    throw new LinkProviderError('API trả về địa chỉ WebKey thay vì link rút gọn.');
+  }
+  if (shortOrigins && !shortOrigins.includes(url.origin)) {
     throw new LinkProviderError(`Link do API trả về không thuộc tên miền rút gọn được phép của ${provider.label}.`);
   }
-  if (url.search || url.hash) {
-    throw new LinkProviderError('Link do API trả về có tham số hoặc phần neo ngoài định dạng hỗ trợ.');
-  }
-  if (!provider.shortPath.test(url.pathname)) {
-    throw new LinkProviderError('Đường dẫn link do API trả về khác mẫu link rút gọn.');
+  if (provider.shortPath) {
+    if (url.search || url.hash) {
+      throw new LinkProviderError('Link do API trả về có tham số hoặc phần neo ngoài định dạng hỗ trợ.');
+    }
+    if (!provider.shortPath.test(url.pathname)) {
+      throw new LinkProviderError('Đường dẫn link do API trả về khác mẫu link rút gọn.');
+    }
   }
 
   return url.href;
@@ -119,7 +130,8 @@ function registerGetKey(app, { rateLimiter, issueKey, adminConfigured }) {
   const botToken = (process.env.GETKEY_BOT_TOKEN || '').trim();
   const botTokenDigest = botToken ? createHash('sha256').update(botToken).digest() : null;
   const origin = getOrigin((process.env.GETKEY_BASE_URL || '').trim());
-  const extraLink4mOrigins = (process.env.LINK4M_EXTRA_SHORT_ORIGINS || '')
+  const link4mOriginSetting = (process.env.LINK4M_EXTRA_SHORT_ORIGINS || '').trim();
+  const extraLink4mOrigins = link4mOriginSetting
     .split(',')
     .map((value) => getOrigin(value.trim()))
     .filter((value) => value?.startsWith('https://'));
@@ -129,9 +141,11 @@ function registerGetKey(app, { rateLimiter, issueKey, adminConfigured }) {
   for (const provider of LINK_PROVIDERS) {
     const apiToken = (process.env[provider.tokenEnv] || '').trim();
     if (!apiToken) continue;
-    const shortOrigins = provider.id === 'link4m'
-      ? [...provider.shortOrigins, ...extraLink4mOrigins]
-      : provider.shortOrigins;
+    let shortOrigins = provider.shortOrigins;
+    if (provider.id === 'link4m') {
+      // Link4m may choose the short-link domain. Restrict it only if configured.
+      shortOrigins = link4mOriginSetting ? [...shortOrigins, ...extraLink4mOrigins] : null;
+    }
     providers.set(provider.id, {
       label: provider.label,
       shorten: (target) => shortenLink(provider, apiToken, target, shortOrigins),

@@ -69,13 +69,13 @@ Khách truy cập `/getkey` để chọn nền tảng đang bật (Azlink hoặc
 |---|---|
 | `AZLINK_API_TOKEN` | Token trong mục **Quick Link** của tài khoản Azlink. Chỉ đặt trên máy chủ. |
 | `LINK4M_API_TOKEN` | Token trong mục **Tool → Developers API** của Link4m. Chỉ đặt trên máy chủ. |
-| `LINK4M_EXTRA_SHORT_ORIGINS` | Tùy chọn. Nếu Link4m trả về tên miền khác đã được xác nhận, thêm origin HTTPS của tên miền đó, ví dụ `https://short.example.com`. Phân cách bằng dấu phẩy nếu có nhiều origin. |
+| `LINK4M_EXTRA_SHORT_ORIGINS` | Để trống để mở link HTTPS do Link4m trả về. Khi đặt, chỉ mở link từ các tên miền Link4m có sẵn và các origin HTTPS được liệt kê ở đây (phân cách bằng dấu phẩy). |
 | `GETKEY_BASE_URL` | `https://cetustech-webkey.go.altare.global` (chỉ origin, không thêm `/getkey`) |
 | `GETKEY_ALLOW_UNVERIFIED_REDIRECTS` | Mặc định `true`: cấp key dựa trên lượt quay về cùng phiên. Đặt `false` để tắt cấp key tự động. |
 
 Chỉ nền tảng có token cấu hình mới xuất hiện. Máy chủ gọi `https://azlink.io/api` (`api`, `url`, `format=json`) hoặc `https://link4m.co/api-shorten/v2` (`api`, `url`), rồi đưa `shortenedUrl` của nền tảng đã chọn cho trình duyệt. WebKey tự mở từng link trong cùng tab. Nút mở mỗi link chỉ hiện tối đa **1 phút**; sau đó `/getkey` hiện lại phần chọn gói. Nếu đã mở link, người dùng vẫn tiếp tục được lượt cũ trong cùng trình duyệt dù đã bắt đầu lượt mới.
 
-WebKey chấp nhận link Link4m từ `link4m.com`, `link4m.co`, `link4m.net` và các biến thể `www`. Nếu vẫn gặp lỗi tên miền, lấy tên miền thực tế từ trường `shortenedUrl` của Developers API. Sau khi xác nhận đó là tên miền Link4m dùng để rút gọn link, thêm origin vào `LINK4M_EXTRA_SHORT_ORIGINS` trên Altare rồi redeploy. Chỉ nhập origin HTTPS, không kèm đường dẫn, tham số hay token.
+Mặc định, WebKey mở `shortenedUrl` HTTPS từ phản hồi thành công của Link4m trong cùng tab. Nếu muốn giới hạn tên miền, đặt `LINK4M_EXTRA_SHORT_ORIGINS`: danh sách sẽ gồm `link4m.com`, `link4m.co`, `link4m.net`, các biến thể `www` và origin HTTPS bạn thêm. Chỉ nhập origin, không kèm đường dẫn, tham số hay token.
 
 Thời hạn cho cả lượt nhận key, tính từ lúc chọn gói: **Plus 20 phút, Pro 40 phút, Siêu cấp VIP Pro 60 phút**. Quay về hoặc yêu cầu cấp key sau thời hạn này sẽ báo timeout. Sau bước cuối hợp lệ, trang hiện key để sao chép. Tiến độ đang thực hiện sẽ mất nếu app khởi động lại; hạn và dữ liệu của key đã cấp vẫn được lưu trong `keys.json`.
 
