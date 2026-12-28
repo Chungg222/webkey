@@ -27,7 +27,11 @@ const LINK_PROVIDERS = [
     label: 'Link4m',
     tokenEnv: 'LINK4M_API_TOKEN',
     endpoint: 'https://link4m.co/api-shorten/v2',
-    shortOrigins: ['https://link4m.com', 'https://link4m.co'],
+    shortOrigins: [
+      'https://link4m.com', 'https://www.link4m.com',
+      'https://link4m.co', 'https://www.link4m.co',
+      'https://link4m.net', 'https://www.link4m.net',
+    ],
     shortPath: /^\/[A-Za-z0-9_-]+\/?$/,
   },
 ];
@@ -57,7 +61,7 @@ function describeBotPlan(id) {
   return { id, label, linksRequired: links, maxDevices, keyDurationDays: days, sessionDurationMinutes: minutes };
 }
 
-async function shortenLink(provider, apiToken, target) {
+async function shortenLink(provider, apiToken, target, shortOrigins) {
   const endpoint = new URL(provider.endpoint);
   endpoint.search = new URLSearchParams({ api: apiToken, url: target, ...provider.params });
   const response = await fetch(endpoint, {
@@ -98,7 +102,7 @@ async function shortenLink(provider, apiToken, target) {
   if (url.protocol !== 'https:') {
     throw new LinkProviderError('Link do API trả về không dùng HTTPS.');
   }
-  if (!provider.shortOrigins.includes(url.origin)) {
+  if (!shortOrigins.includes(url.origin)) {
     throw new LinkProviderError(`Link do API trả về không thuộc tên miền rút gọn được phép của ${provider.label}.`);
   }
   if (url.search || url.hash) {
@@ -115,15 +119,22 @@ function registerGetKey(app, { rateLimiter, issueKey, adminConfigured }) {
   const botToken = (process.env.GETKEY_BOT_TOKEN || '').trim();
   const botTokenDigest = botToken ? createHash('sha256').update(botToken).digest() : null;
   const origin = getOrigin((process.env.GETKEY_BASE_URL || '').trim());
+  const extraLink4mOrigins = (process.env.LINK4M_EXTRA_SHORT_ORIGINS || '')
+    .split(',')
+    .map((value) => getOrigin(value.trim()))
+    .filter((value) => value?.startsWith('https://'));
   const secureCookies = origin?.startsWith('https:') ?? false;
   const cookieName = secureCookies ? '__Host-webkey-getkey' : 'webkey_getkey';
   const providers = new Map();
   for (const provider of LINK_PROVIDERS) {
     const apiToken = (process.env[provider.tokenEnv] || '').trim();
     if (!apiToken) continue;
+    const shortOrigins = provider.id === 'link4m'
+      ? [...provider.shortOrigins, ...extraLink4mOrigins]
+      : provider.shortOrigins;
     providers.set(provider.id, {
       label: provider.label,
-      shorten: (target) => shortenLink(provider, apiToken, target),
+      shorten: (target) => shortenLink(provider, apiToken, target, shortOrigins),
     });
   }
   // Link-shortening APIs do not provide a signed completion event.
